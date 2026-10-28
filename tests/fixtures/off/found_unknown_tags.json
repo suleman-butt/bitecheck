@@ -1,0 +1,15 @@
+{
+  "code": "036000291452",
+  "product": {
+    "allergens_tags": ["en:milk", "en:kiwi", "de:senf"],
+    "brands": "Example Dairy",
+    "code": "036000291452",
+    "ingredients_text": "Yoghurt (milk), kiwi 10%, sugar, mustard seed extract.",
+    "nutriscore_grade": "c",
+    "product_name": "Kiwi Yoghurt",
+    "quantity": "150 g",
+    "traces_tags": []
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

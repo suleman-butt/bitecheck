@@ -14,3 +14,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - OpenAPI at `/openapi.json`, Swagger UI at `/docs`.
 - Placeholder `index.html` (the real page follows in M4).
 - Ruff and pytest configuration; test-wide guard that fails any un-mocked HTTP call.
+- M2 pure logic: GS1 barcode validation (EAN-8, UPC-A, EAN-13, GTIN-14), the 14 EU allergens with Open Food Facts tag mapping and query parsing, the allergen verdict logic, and normalisation of Open Food Facts product JSON.
+- Open Food Facts fixtures in `tests/fixtures/off/`, based on real staging responses where possible.
+- `.gitattributes` forcing LF line endings.

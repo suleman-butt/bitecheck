@@ -1,0 +1,13 @@
+{
+  "code": "4006381333931",
+  "product": {
+    "allergens_tags": [],
+    "code": "4006381333931",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/400/638/133/3931/front_en.5.200.jpg",
+    "nutriscore_grade": "unknown",
+    "product_name": "Test Shopidoo",
+    "traces_tags": []
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

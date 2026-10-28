@@ -46,6 +46,16 @@ class AppError(Exception):
         self.headers = headers
 
 
+class InvalidBarcodeError(AppError):
+    status_code = 400
+    code = ErrorCode.INVALID_BARCODE
+
+
+class InvalidAllergenError(AppError):
+    status_code = 400
+    code = ErrorCode.INVALID_ALLERGEN
+
+
 def error_response(
     status_code: int,
     code: ErrorCode,

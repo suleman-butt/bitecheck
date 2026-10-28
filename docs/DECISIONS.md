@@ -60,3 +60,31 @@ Status is `Accepted` unless marked otherwise.
 - **Context:** AC-02.3 requires `503 shutting_down` after SIGTERM. Uvicorn handles SIGTERM itself and only runs the lifespan shutdown *after* in-flight requests have finished, which is too late for the readiness probe.
 - **Decision:** During lifespan startup the app wraps the existing Python SIGTERM handler (uvicorn's): the wrapper sets `shutting_down = True`, then calls uvicorn's handler, which starts the normal graceful shutdown. The lifespan shutdown also sets the flag and restores the original handler. If no Python-level handler exists (e.g. under the test client), nothing is installed.
 - **Consequences:** Readiness reports `shutting_down` from the moment SIGTERM arrives. Note: uvicorn also stops accepting new connections on SIGTERM, so Kubernetes usually removes the endpoint first; a `preStop` delay is a SPEC-03 concern. Behaviour in a Linux container is to be verified in M5.
+
+## DR-009 — Staging product images are not shown
+
+- **Date:** 2026-10-28 · **Milestone:** M2 · **Status:** Accepted
+- **Context:** The field-name check against the staging server (AC-12.2) showed that staging returns image URLs on `https://images.openfoodfacts.net/`, while §8.3 only accepts `https://images.openfoodfacts.org/` and the CSP of FR-08 only allows that host.
+- **Decision:** Keep the spec rule unchanged: on staging, `image_url` is `null` and the page shows the product without a picture. Fixture image URLs were changed from `.net` to `.org` so they represent production.
+- **Consequences:** Staging demos have no product images. Allowing `.net` would mean making the image host configurable in both the normaliser and the CSP — not worth it for v1.
+
+## DR-010 — `data_quality` uses the raw `allergens_tags` list
+
+- **Date:** 2026-10-28 · **Milestone:** M2 · **Status:** Accepted
+- **Context:** §8.3 says a product is `complete` if `ingredients_text` or `allergens_tags` is non-empty. It is not specified whether this means the raw tags or only the tags we can map (e.g. `["en:kiwi"]` maps to nothing).
+- **Decision:** Follow the wording literally: any non-empty raw `allergens_tags` list counts. If OFF lists an allergen at all, someone has reviewed the allergen information.
+- **Consequences:** A product with only unknown tags and no ingredients is `complete`, so its verdict can be `not_listed` instead of `unknown`. Covered by a test.
+
+## DR-011 — `barcode` comes from OFF's `code`, which can differ from the request
+
+- **Date:** 2026-10-28 · **Milestone:** M2 · **Status:** Accepted
+- **Context:** The staging check showed that OFF normalises codes: a request for `00012345600012` (GTIN-14) returned `code: "0012345600012"`.
+- **Decision:** Keep the §8.3 rule (`code`, falling back to the requested barcode). The response shows the barcode as OFF knows it.
+- **Consequences:** For GTIN-14s with a leading zero, the returned `barcode` can be one digit shorter than the request. The cache (M3) is keyed by the *requested* barcode, so this does not affect caching.
+
+## DR-012 — Allergen query parsing lives in `allergens.py`; `selected` keeps request order
+
+- **Date:** 2026-10-28 · **Milestone:** M2 · **Status:** Accepted
+- **Context:** FR-05 defines how `?allergens=` is parsed (AC-05.3/05.4). That is pure logic, while the endpoint comes in M3. The example response shows `selected` in request order but `results` in §7.1 order.
+- **Decision:** `parse_allergen_ids()` lives in `app/allergens.py` and is unit-tested in M2: lower-case, trimmed, empty parts skipped, duplicates removed keeping the first occurrence; all unknown IDs are reported together in `details.invalid`. `assessment.selected` keeps the request order; `results` follow §7.1.
+- **Consequences:** The M3 endpoint only has to call the function. How an empty `?allergens=` is treated (no assessment vs. empty selection) is decided in M3.

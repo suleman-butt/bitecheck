@@ -21,6 +21,37 @@ class VersionResponse(BaseModel):
     environment: str
 
 
+DataQuality = Literal["complete", "incomplete"]
+AllergenStatus = Literal["contains", "may_contain", "not_listed"]
+Verdict = Literal["contains", "may_contain", "not_listed", "unknown"]
+
+
+class Product(BaseModel):
+    """A product normalised from Open Food Facts (SPEC-01 §8.3)."""
+
+    barcode: str
+    name: str
+    brand: str | None
+    quantity: str | None
+    image_url: str | None
+    nutriscore: Literal["a", "b", "c", "d", "e"] | None
+    ingredients_text: str | None
+    allergens: list[str]
+    traces: list[str]
+    data_quality: DataQuality
+
+
+class AllergenResult(BaseModel):
+    allergen: str
+    status: AllergenStatus
+
+
+class Assessment(BaseModel):
+    selected: list[str]
+    verdict: Verdict
+    results: list[AllergenResult]
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str
