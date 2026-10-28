@@ -145,6 +145,8 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **Git Bash path conversion:** `--tmpfs /tmp` was rewritten to a Windows path (`C:/…`) and the container failed to start ("mount path must be absolute"); my wait loop then had no timeout and hung until stopped. Fix: `MSYS_NO_PATHCONV=1` and a bounded loop. With path conversion disabled, `curl -o /dev/null` (Windows curl) then failed with exit code 23 even though the HTTP status was 200, which briefly looked like "not ready". The container logs showed the app had been ready after 2 s. Lesson: run Docker commands in WSL2 or PowerShell, as the spec intends, or avoid Unix paths as arguments in Git Bash.
 - **Readiness 503 during shutdown** cannot be observed from outside a single container, because Uvicorn closes its listening socket on SIGTERM. The flip is proven by the log line here and by the unit test in M1. In Kubernetes the probe matters together with a `preStop` delay (SPEC-03).
 
+### Manual checks by the project owner (2026-10-28)
+- **AC-C.5 — passed.** The owner ran `docker run --rm -p 8080:8080 bitecheck:local` (PowerShell/WSL2), opened `http://localhost:8080` in a desktop browser, selected allergens, scanned a real product barcode with the webcam and got the result card. The owner also re-checked `/health/ready`, `/version`, the `--read-only --tmpfs /tmp` variant and the graceful stop with Ctrl+C, and reported all working.
+
 ### Open points
-- **AC-C.5 (manual):** open `http://localhost:8080` in a desktop browser with a webcam and scan a real barcode. The built-in test browser blocks the camera.
 - **DR-025:** choose a licence for the repository / image label.
