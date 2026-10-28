@@ -1,0 +1,4 @@
+# Always LF in the repo and working tree (Linux CI and containers)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
