@@ -188,3 +188,36 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - AC-14.3: scan on a phone over HTTPS, plus README screenshot.
 - Base image digest pinning and image scanning in CI (DR-026).
 - Shared cache / rate limiter if more than two replicas share an outgoing IP (DR-027).
+
+---
+
+## M7 — CI quality gate (SPEC-02, 2026-10-28)
+
+### What was done
+- `.gitlab-ci.yml` with `workflow:rules` (MR, `main` and branch pipelines, no duplicate branch pipeline while an MR is open; tag pipelines follow in M9, DR-030) and the `verify` stage: `lint:python` (ruff check + format check), `lint:dockerfile` (hadolint), `lint:shell` (shellcheck over `ci/` and `infra/`), `check:version`, `test:pytest` (exact NFR-Q2 command, JUnit + Cobertura reports kept 30 days, coverage regex), `security:dependencies` (pip-audit on `requirements.txt`), `security:secrets` (gitleaks over the full history of the commit under test). All jobs `interruptible`, each with its own `timeout`; pip cache keyed on `requirements*.txt`. Versions in DR-031.
+- `VERSION` (`1.0.0`) and `ci/check_version.sh` (single-line file, SemVer 2.0.0 grammar, matching `## [<VERSION>]` heading in `CHANGELOG.md`). Tested locally with valid and invalid values (`1.0`, `v1.0.0`, `01.0.0`, CRLF, two lines, version without CHANGELOG section, pre-release and build metadata).
+- `.cache/` added to `.gitignore` (pip cache inside the project directory on the runner).
+- GitLab project settings of SPEC-02 §4.2 applied by the owner (DR-030). Numeric GitLab project ID: **88222865** (needed for Workload Identity Federation, SPEC-04 T1).
+- Decision records DR-028 (CI/CD tool), DR-029 (Free tier, budget), DR-030 (triggers, gitleaks scope, merge settings), DR-031 (tool versions). New `docs/PIPELINE_EVIDENCE.md`.
+
+### Verification
+- **Pipeline(s):** MR !1 pipelines [3001174992](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001174992) and [3001185087](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001185087), `main` pipeline [3001195401](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001195401) — all 7 jobs green, 197 tests, coverage 99.50 % shown on the pipeline and the MR. Negative tests: [3001185221](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001185221) (coverage), [3001185241](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001185241) (vulnerable dependency), [3001185274](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3001185274) (fake secret). Details per AC in `docs/PIPELINE_EVIDENCE.md`.
+- **Durations:** MR pipeline 29–31 s, `main` pipeline 27 s wall-clock (targets: 8 min / 12 min — but only the `verify` stage exists so far).
+- **Compute minutes used:** about 17.5 (sum of job durations of the nine M7 pipelines, 1,047 s, cost factor 1). Estimated from the API, not read from GitLab's usage page.
+- AC-CI-01.1: `git push origin ci/m7-quality-gate:main` → `remote: GitLab: You are not allowed to push code to protected branches on this project.` / `[remote rejected] … (pre-receive hook declined)`.
+- Locally before pushing: ruff clean, 197 tests passed (99.5 %), shellcheck 0.11.0 clean on `ci/check_version.sh`, YAML parsed.
+
+### Problems and workarounds
+- **gitleaks scanned other branches.** In the first round of negative tests, `security:secrets` failed on all three throwaway branches, not only on the one with the fake token (pipelines 3001179511, 3001179519, 3001179535). `gitleaks git` uses `git log --all` by default, and the clone contained the fake-secret branch, which had been pushed at the same time. Fixed with `--log-opts="HEAD"` (DR-030), then the throwaway branches were rebased onto the fix and pushed again: each failed only its own job.
+- **Choosing a vulnerable dependency for AC-CI-05.2.** `httpx==0.22.0` (CVE-2021-41945) could not be used: pip-audit could not resolve it together with Starlette 1.10 (anyio conflict), which would have been a resolution error rather than a vulnerability finding. Used `starlette==0.47.1` instead (still satisfies FastAPI's `starlette>=0.46.0`); a local pip-audit run reported six advisories with fixes in 0.47.2–1.3.1.
+- **Lowering coverage for AC-CI-04.2** by deleting tests needed more than one file: without the product API and client tests coverage was still 95 %. Deleting `tests/api/` and `tests/unit/test_off_client.py` gave 69.73 % with all remaining tests passing, so the job failed only on the threshold.
+- **Job logs are not public.** The project's pipelines and job results can be read through the API without a token, but job logs return `401`. The owner could not find the "Public pipelines" setting (renamed *Project-based pipeline visibility* in current GitLab). Not needed for M7; AC-CI-07.4 (M9) requires reading job logs.
+- **Local tools:** Docker Desktop was not running and hadolint/gitleaks are not installed on the dev machine, so hadolint and gitleaks ran for the first time in CI (both passed on the first attempt). shellcheck was run locally from the `shellcheck-py` wheel in a scratch venv.
+- **Protected `main`:** documentation for this milestone went in through a second MR, because nobody can push to `main` any more.
+- **Commit message style:** the two pipeline commits merged with MR !1 used a milestone scope (`ci(m7): …`). The owner asked for plain Conventional Commits without internal milestone IDs; history on the protected `main` is not rewritten, and all later commits use types such as `ci:`, `docs:`, `feat:`, `chore:` with a descriptive scope or none.
+
+### Open points
+- **AC-CI-01.2** (MR with a failed pipeline cannot be merged): shown in demo D2 (after M8).
+- **AC-CI-03.2** (failed `verify` job → no `build` job): needs the `build` stage of M8.
+- **AC-CI-03.1** / **AC-CI-04.1** screenshots (pipeline graph, MR test and coverage widget): by the owner.
+- Coverage and pipeline badges in the README: M11 (SPEC-02 §12).

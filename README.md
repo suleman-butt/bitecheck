@@ -165,6 +165,34 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 - Product images: © Open Food Facts contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 - Barcode scanning: [html5-qrcode](https://github.com/mebjas/html5-qrcode) 2.3.8, Apache-2.0, vendored in `app/static/vendor/`.
 
+## CI/CD
+
+Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) is being built up step by step; the deployment part (build, publish, staging, production) follows. Current state:
+
+| Stage | Job | Runs |
+|---|---|---|
+| `verify` | `lint:python` | `ruff check .` and `ruff format --check .` |
+| `verify` | `lint:dockerfile` | `hadolint Dockerfile` |
+| `verify` | `lint:shell` | `shellcheck` on all scripts in `ci/` (and `infra/`) |
+| `verify` | `check:version` | `ci/check_version.sh`: `VERSION` is SemVer and has a `CHANGELOG.md` section |
+| `verify` | `test:pytest` | test command above; test report and coverage shown on the merge request; fails below 85 % |
+| `verify` | `security:dependencies` | `pip-audit -r requirements.txt` (fails on known vulnerabilities) |
+| `verify` | `security:secrets` | `gitleaks` over the full history of the commit (fails on findings) |
+
+Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `VERSION` is the single source of the application version.
+
+GitLab project settings:
+
+| Setting | Value |
+|---|---|
+| Protected branch `main` | Allowed to merge: Maintainers · Allowed to push: no one |
+| Protected tags `v*` | Allowed to create: Maintainers |
+| Merge checks | Pipelines must succeed · All threads must be resolved |
+| Merge method | Merge commit with semi-linear history; squash encouraged; delete source branch by default |
+| GitLab container registry | Disabled |
+
+Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md).
+
 ---
 
 ## Manual checks
@@ -180,6 +208,7 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decision records
 - [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) — what was done per milestone, verification, problems
+- [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md) — pipeline runs, acceptance evidence, delivery metrics
 
 ## Licence
 
