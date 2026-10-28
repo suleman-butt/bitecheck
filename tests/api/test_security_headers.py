@@ -13,8 +13,9 @@ EXPECTED_HEADERS = {
 }
 
 
-# /api/v1/allergens is added to this list in M3, when the endpoint exists.
-@pytest.mark.parametrize("path", ["/", "/version", "/health/live", "/does-not-exist"])
+@pytest.mark.parametrize(
+    "path", ["/", "/api/v1/allergens", "/version", "/health/live", "/does-not-exist"]
+)
 def test_ac_08_1_security_headers_on_every_response(client: TestClient, path: str) -> None:
     response = client.get(path)
     for name, value in EXPECTED_HEADERS.items():

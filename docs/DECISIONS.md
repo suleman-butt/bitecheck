@@ -87,4 +87,50 @@ Status is `Accepted` unless marked otherwise.
 - **Date:** 2026-10-28 · **Milestone:** M2 · **Status:** Accepted
 - **Context:** FR-05 defines how `?allergens=` is parsed (AC-05.3/05.4). That is pure logic, while the endpoint comes in M3. The example response shows `selected` in request order but `results` in §7.1 order.
 - **Decision:** `parse_allergen_ids()` lives in `app/allergens.py` and is unit-tested in M2: lower-case, trimmed, empty parts skipped, duplicates removed keeping the first occurrence; all unknown IDs are reported together in `details.invalid`. `assessment.selected` keeps the request order; `results` follow §7.1.
-- **Consequences:** The M3 endpoint only has to call the function. How an empty `?allergens=` is treated (no assessment vs. empty selection) is decided in M3.
+- **Consequences:** The M3 endpoint only has to call the function. How an empty `?allergens=` is treated (no assessment vs. empty selection) is decided in M3 (DR-015).
+
+## DR-013 — `TLRUCache` instead of `TTLCache` for the product cache
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context:** §3 names `cachetools.TTLCache`, but §8.2 needs two TTLs in one cache: 24 h for found products, 1 h for not-found results. `TTLCache` has a single TTL for all entries.
+- **Decision:** Use `cachetools.TLRUCache` from the same library, whose `ttu` function gives each entry its own expiry time, with the injectable clock as its timer. The cache is keyed by the *requested* barcode and stores the normalised `Product` (or "not found").
+- **Consequences:** One cache with one size limit (`CACHE_MAX_ENTRIES`) instead of two. The alternative, two `TTLCache`s, would have meant two size limits and two lookups.
+
+## DR-014 — Stale-if-error store and what counts as an upstream failure
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context:** §8.2 asks for "a second store with expired found entries" used when an upstream call fails, but does not say exactly when entries enter it, or which upstream answers count as failures.
+- **Decision:**
+  - Every successfully fetched product is also written to an `LRUCache` (max `CACHE_MAX_ENTRIES`) of last-known-good products. It is read **only** after a fresh-cache miss followed by a failure, so in effect it serves expired entries.
+  - Failure = timeout, network error, any HTTP status other than 200/404 (incl. 429, 5xx, 401/403), a body that is not valid JSON or has an unexpected shape, **or no rate-limit token**.
+  - Not-found results are never served stale; failures are never cached.
+- **Consequences:** If the local rate limit is exhausted, users still get a known product (marked `stale: true`) instead of a 503. A wrong `OFF_BASIC_AUTH` (401) shows up as `UPSTREAM_UNAVAILABLE` plus a log line with `upstream_status: 401`.
+
+## DR-015 — An empty `?allergens=` gives no assessment
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context:** FR-05 says `assessment` is `null` "when no `allergens` parameter is given", but does not cover `?allergens=` or `?allergens= ,`. With an empty selection, §7.2 would return `not_listed` or `unknown` for zero allergens, which would be misleading.
+- **Decision:** If the parsed selection is empty, `assessment` is `null`, exactly as if the parameter were missing.
+- **Consequences:** The web page can always send the parameter. Tested.
+
+## DR-016 — One log line per lookup, including cache hits
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context:** AC-07.4 asks for calls to Open Food Facts to be logged with `cache_hit`, which only makes sense if lookups served from the cache are logged too.
+- **Decision:** `off_client` writes one INFO line per lookup with `upstream`, `barcode`, `cache_hit`, `upstream_status`, `upstream_duration_ms` (both `null` when no HTTP call was made) and an extra `outcome` field (`found`, `not_found`, `error`, `cached`, `stale`, `rate_limited`). The request ID is added automatically from the context variable.
+- **Consequences:** Cache hit rate, upstream latency and rate-limit rejections can be read from the logs (e.g. in Cloud Logging) without metrics infrastructure.
+
+## DR-017 — Known limitations: no request coalescing; production URLs in links
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context / Decision:**
+  - Two simultaneous requests for the same uncached barcode both call Open Food Facts (no single-flight). Coalescing adds locking complexity for little gain at this traffic level; the rate limiter still caps total calls.
+  - `source.product_url` and `details.add_product_url` always point to `world.openfoodfacts.org`, even when `OFF_BASE_URL` is the staging server. The spec defines them with the production host, and users should land on the real site.
+- **Consequences:** Documented here so they are not mistaken for bugs.
+
+## DR-018 — The TLS context is built once per process
+
+- **Date:** 2026-10-28 · **Milestone:** M3 · **Status:** Accepted
+- **Context:** Creating an `httpx.AsyncClient` loads the CA bundle, which takes about 0.3 s on the dev machine. The app creates one client per process, but the test suite creates one per test, so the suite went from about 4 s to 32 s.
+- **Decision:** `build_http_client()` passes a TLS context built once with `httpx.create_ssl_context()` and cached with `functools.cache`.
+- **Consequences:** Same certificate verification as before; the suite runs in about 5 s again.

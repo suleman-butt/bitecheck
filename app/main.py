@@ -2,6 +2,7 @@
 
 import logging
 import signal
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,7 +17,8 @@ from app.config import Settings
 from app.errors import register_exception_handlers
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import health, meta
+from app.off_client import Clock, OpenFoodFactsClient, build_http_client
+from app.routers import allergens, health, meta, products
 from app.routers.health import Lifecycle
 
 logger = logging.getLogger("bitecheck")
@@ -60,14 +62,17 @@ def install_sigterm_hook(lifecycle: Lifecycle) -> Callable[[], None]:
     return restore
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, clock: Clock = time.monotonic) -> FastAPI:
+    """`clock` drives cache TTLs and the rate limiter; tests inject a fake one."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
     lifecycle = Lifecycle()
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         restore_signal = install_sigterm_hook(lifecycle)
+        http_client = build_http_client(settings)
+        app.state.off_client = OpenFoodFactsClient(http_client, settings, clock)
         lifecycle.ready = True
         logger.info(
             "BiteCheck started",
@@ -77,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             lifecycle.shutting_down = True
+            await http_client.aclose()
             restore_signal()
             logger.info("BiteCheck stopped")
 
@@ -97,6 +103,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(meta.router)
+    app.include_router(allergens.router)
+    app.include_router(products.router)
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:

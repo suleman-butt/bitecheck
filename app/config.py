@@ -37,6 +37,23 @@ class Settings(BaseSettings):
     def _upper_log_level(cls, value: object) -> object:
         return value.strip().upper() if isinstance(value, str) else value
 
+    @field_validator("off_basic_auth")
+    @classmethod
+    def _basic_auth_format(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if secret and ":" not in secret:
+            raise ValueError("OFF_BASIC_AUTH must have the format user:password")
+        return value
+
+    @property
+    def off_auth(self) -> tuple[str, str] | None:
+        """(user, password) for httpx, or None when OFF_BASIC_AUTH is empty."""
+        secret = self.off_basic_auth.get_secret_value()
+        if not secret:
+            return None
+        user, password = secret.split(":", 1)
+        return user, password
+
     @field_validator("app_env", mode="before")
     @classmethod
     def _lower_app_env(cls, value: object) -> object:

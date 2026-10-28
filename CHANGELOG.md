@@ -17,3 +17,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - M2 pure logic: GS1 barcode validation (EAN-8, UPC-A, EAN-13, GTIN-14), the 14 EU allergens with Open Food Facts tag mapping and query parsing, the allergen verdict logic, and normalisation of Open Food Facts product JSON.
 - Open Food Facts fixtures in `tests/fixtures/off/`, based on real staging responses where possible.
 - `.gitattributes` forcing LF line endings.
+- M3 `GET /api/v1/allergens` and `GET /api/v1/products/{barcode}?allergens=...` with allergen verdict.
+- Open Food Facts client: shared `httpx.AsyncClient`, User-Agent, optional Basic auth (staging), timeout, no retries.
+- In-memory cache (24 h for found products, 1 h for not-found), stale-if-error fallback, and a per-pod token-bucket rate limit (default 6 requests per minute).
+- Error responses `PRODUCT_NOT_FOUND` (with "add product" link) and `UPSTREAM_UNAVAILABLE` (with `Retry-After: 30`).
+- One INFO log line per Open Food Facts lookup (`upstream`, `upstream_status`, `upstream_duration_ms`, `cache_hit`, `outcome`).

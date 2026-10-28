@@ -58,4 +58,34 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - `str.isdigit()` accepts non-ASCII digits (e.g. Arabic-Indic `٩`); the barcode check uses an ASCII-only regex instead (tested).
 
 ### Open points
-- Empty `?allergens=` semantics (M3).
+- Empty `?allergens=` semantics (M3) — resolved in DR-015.
+
+---
+
+## M3 — Open Food Facts client and business endpoints (2026-10-28)
+
+### What was done
+- `app/off_client.py`: `build_http_client()` (base URL, timeout, User-Agent `BiteCheck/{APP_VERSION} ({OFF_CONTACT_EMAIL})`, optional Basic auth, no retries); `OpenFoodFactsClient.get_product()` with a per-entry-TTL cache (DR-013), stale-if-error store (DR-014), `TokenBucket` rate limiter (§8.4) and a log line per lookup (DR-016). All time-dependent parts use an injectable clock.
+- `app/errors.py`: `ProductNotFoundError` (404 with `add_product_url`) and `UpstreamUnavailableError` (503 with `Retry-After: 30`).
+- `app/config.py`: `OFF_BASIC_AUTH` must be `user:password`; `Settings.off_auth` splits it for httpx.
+- `app/routers/allergens.py` (FR-04) and `app/routers/products.py` (FR-05). Barcode and allergen validation run before any upstream call. An empty `?allergens=` gives no assessment (DR-015).
+- Lifespan: the shared `httpx.AsyncClient` is created at startup *before* readiness turns true, and closed at shutdown. `create_app()` takes an optional `clock` for tests.
+- Tests: `tests/unit/test_off_client.py` (request format, auth, not-found variants, 11 failure types, cache TTLs and size limit, stale-if-error, rate limiter incl. AC-12.3, logging AC-07.4, the network guard itself), `tests/api/test_products_api.py` (AC-05.1–05.10), `tests/api/test_allergens_api.py` (AC-04.1). AC-08.1 now also covers `/api/v1/allergens`; AC-07.3 now also covers the product endpoint.
+
+### Verification
+- Ruff lint and format: no findings.
+- Full test command (NFR-Q2): **175 passed** in about 5 s, total coverage **99.5 %**; `off_client.py` 100 %.
+- **Manual smoke test against the staging server** (`OFF_BASE_URL=https://world.openfoodfacts.net`, `OFF_BASIC_AUTH=off:off`) with uvicorn:
+  - `3017624010701?allergens=milk,nuts,gluten` → 200; staging lists nuts as allergen and milk/soybeans as traces, so the verdict was `contains` with `milk: may_contain` — correct for the staging data. `image_url: null` as expected on staging (DR-009). Upstream latency 820 ms (cold TLS connection).
+  - Same barcode again → `cache: {hit: true, stale: false}`, no upstream call, 3 ms.
+  - `00012345600012` → 404 `PRODUCT_NOT_FOUND` with the add-product link (upstream status 404).
+  - `4006381333932` → 400 `INVALID_BARCODE`, no upstream call.
+  - Every upstream log line carried the request ID; the string `milk` did not appear in the log.
+
+### Problems and workarounds
+- **Two TTLs:** `TTLCache` cannot hold entries with different TTLs; used `TLRUCache` (DR-013).
+- **Slow tests:** each test's httpx client spent about 0.3 s loading the CA bundle (suite 4 s → 32 s); fixed by building the TLS context once per process (DR-018).
+- **Smoke-test tooling:** the PowerShell one-liner used to stop uvicorn matched its own parent shell by command line and terminated it (exit code 255). The server had stopped correctly; only the script output after that point was lost and was re-read from the log file. Lesson for later milestones: stop the server by PID, not by command-line pattern.
+
+### Open points
+- None for M3. Concurrency limits are documented in DR-017.

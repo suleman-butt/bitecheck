@@ -52,6 +52,33 @@ class Assessment(BaseModel):
     results: list[AllergenResult]
 
 
+class AllergenItem(BaseModel):
+    id: str
+    label: str
+
+
+class AllergenListResponse(BaseModel):
+    items: list[AllergenItem]
+    source: str
+
+
+class SourceInfo(BaseModel):
+    name: Literal["Open Food Facts"] = "Open Food Facts"
+    product_url: str
+    licence: Literal["ODbL 1.0"] = "ODbL 1.0"
+
+
+class CacheInfo(BaseModel):
+    hit: bool
+    stale: bool
+
+
+class ProductResponse(Product):
+    assessment: Assessment | None
+    source: SourceInfo
+    cache: CacheInfo
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str

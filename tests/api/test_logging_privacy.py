@@ -69,6 +69,19 @@ def test_ac_07_3_logs_never_contain_query_or_allergens(client: TestClient, capsy
     assert "allergens" not in out
 
 
+def test_ac_07_3_product_lookup_logs_contain_no_allergens(
+    client: TestClient, off_api, capsys
+) -> None:
+    off_api("3017624010701", "found_contains.json")
+    capsys.readouterr()
+    client.get("/api/v1/products/3017624010701?allergens=milk")
+    client.get("/api/v1/products/3017624010701?allergens=milk,chocolate")  # 400
+    out = capsys.readouterr().out
+    assert '"route": "/api/v1/products/{barcode}"' in out
+    assert "milk" not in out
+    assert "allergens=" not in out
+
+
 def test_ac_07_5_health_requests_are_not_logged_at_info(client: TestClient, read_logs) -> None:
     read_logs()
     client.get("/health/live")

@@ -34,3 +34,14 @@ def test_settings_reject_invalid_values() -> None:
         Settings(app_env="moon")
     with pytest.raises(ValidationError):
         Settings(off_timeout_seconds=0)
+
+
+def test_off_auth_is_split_into_user_and_password() -> None:
+    assert Settings(off_basic_auth="off:off").off_auth == ("off", "off")
+    assert Settings(off_basic_auth="user:pa:ss").off_auth == ("user", "pa:ss")
+    assert Settings(off_basic_auth="").off_auth is None
+
+
+def test_off_basic_auth_without_colon_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="user:password"):
+        Settings(off_basic_auth="justuser")

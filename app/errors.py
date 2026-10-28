@@ -56,6 +56,33 @@ class InvalidAllergenError(AppError):
     code = ErrorCode.INVALID_ALLERGEN
 
 
+class ProductNotFoundError(AppError):
+    status_code = 404
+    code = ErrorCode.PRODUCT_NOT_FOUND
+
+    def __init__(self, barcode: str) -> None:
+        super().__init__(
+            f"Product '{barcode}' was not found in Open Food Facts.",
+            details={
+                "add_product_url": (
+                    f"https://world.openfoodfacts.org/cgi/product.pl?type=add&code={barcode}"
+                )
+            },
+        )
+
+
+class UpstreamUnavailableError(AppError):
+    status_code = 503
+    code = ErrorCode.UPSTREAM_UNAVAILABLE
+    RETRY_AFTER_SECONDS = 30
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The product database is busy or unavailable. Please try again in a moment.",
+            headers={"Retry-After": str(self.RETRY_AFTER_SECONDS)},
+        )
+
+
 def error_response(
     status_code: int,
     code: ErrorCode,
