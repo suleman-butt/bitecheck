@@ -89,3 +89,33 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Open points
 - None for M3. Concurrency limits are documented in DR-017.
+
+---
+
+## M4 — Web page (2026-10-28)
+
+### What was done
+- Vendored `html5-qrcode` 2.3.8: downloaded the npm tarball, checked it against the registry's `dist.integrity` (sha512) and `shasum` (sha1) — both matched — and copied `html5-qrcode.min.js` unchanged plus its Apache-2.0 licence to `app/static/vendor/` (`sha256 660b1243…b1d8e`). Inspected the file for CSP problems before use (DR-019).
+- `app/static/index.html`: header, "My allergens" chips, "Check a product" (scan button, scanner area, manual entry form with label), message area, result card (verdict banner, image, name, brand, quantity, Nutri-Score, per-allergen list, ingredients in `<details>`, attribution, disclaimer), footer with version and `/docs` link. No inline scripts, inline styles or event-handler attributes.
+- `app/static/app.js`: allergen chips from `/api/v1/allergens`, selection stored under `bitecheck.allergens` with `try/catch` and in-memory fallback; lookups with the spec's messages for 400/404/503; camera scanning with `Html5Qrcode`; insecure-context and camera-failure handling (DR-020); footer from `/version`. All dynamic text is set with `textContent` (no `innerHTML`).
+- `app/static/styles.css`: mobile-first layout, 44 px minimum touch targets, visible focus outline, verdict colours with icon and text.
+- `tests/api/test_static.py`: AC-14.1, AC-14.2, plus automated checks for no inline script/style/handlers, local-only scripts, labels for all inputs, the required page elements, the disclaimer and attribution, the spec's UI texts, and that "safe" / "allergen-free" never appear.
+
+### Verification
+- Ruff: no findings. Full test command: **188 passed**, total coverage **99.5 %**.
+- **Browser test** (built-in browser of the Claude desktop app, app running locally against the *production* Open Food Facts API, a handful of requests):
+  - Page loads with no console errors and no CSP violations; the footer shows `BiteCheck 0.4.0-dev (e1816ed)` from the injected env vars.
+  - Selected *Milk* and *Tree nuts*, typed `3017624010701` → red banner "⛔ Contains: Tree nuts", product image from `images.openfoodfacts.org`, Nutri-Score E badge, milk "May contain", tree nuts "Contains", attribution and disclaimer. `localStorage["bitecheck.allergens"]` = `["milk","nuts"]`.
+  - `4006381333932` → "This doesn't look like a valid barcode…"; `00012345600012` → "Product not found in Open Food Facts." with the add-product link.
+  - **AC-14.4 (manual):** opened via the LAN IP `http://192.168.0.97:8089/` (not a secure context): scan button disabled, HTTPS message shown, manual lookup still worked. As the origin differs, storage was empty, which also showed the "Select your allergens above…" hint without a verdict.
+  - Phone viewport 375 × 812: no horizontal scrolling, layout as intended.
+  - Camera start in the browser pane (camera blocked) → scan button disabled with the DR-020 message; manual entry unaffected.
+  - The server log of the session contained no `milk`.
+
+### Problems and workarounds
+- **Camera cannot be tested here:** the browser pane blocks camera access, so a successful scan (AC-14.3) still has to be checked on a phone over HTTPS — this becomes possible once SPEC-03 provides the HTTPS ingress, or earlier with an HTTPS tunnel. AC-C.5 (desktop camera on `localhost`) is checked in M5.
+- **Test-driver hiccup:** a click by screen coordinates missed the input because selecting chips reflowed the layout; repeated using element references. No app problem.
+- Stopped the test server by the PID listening on port 8089, as planned after the M3 incident.
+
+### Open points
+- AC-14.3 (phone scan over HTTPS) and the README screenshot of the result card — manual, for M6 / after SPEC-03.

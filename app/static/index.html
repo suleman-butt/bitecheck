@@ -3,12 +3,84 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BiteCheck</title>
+  <meta name="description" content="Check a food product for the 14 EU allergens before you buy it.">
+  <title>BiteCheck – Check before you bite</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/vendor/html5-qrcode.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <main>
+  <header class="site-header">
     <h1>BiteCheck</h1>
-    <p>Check before you bite. The web page is built in milestone M4.</p>
+    <p class="tagline">Check before you bite</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="allergens-heading">
+      <h2 id="allergens-heading">My allergens</h2>
+      <p class="hint">Your selection is saved only on this device.</p>
+      <div id="allergen-chips" class="chips" role="group" aria-labelledby="allergens-heading">
+        <p class="hint" id="allergens-loading">Loading allergens…</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="check-heading">
+      <h2 id="check-heading">Check a product</h2>
+
+      <button type="button" id="scan-button" class="button button-primary">Scan barcode</button>
+      <p id="camera-message" class="hint" hidden></p>
+      <div id="scanner" class="scanner" hidden>
+        <div id="reader" class="reader"></div>
+        <button type="button" id="scan-cancel" class="button">Cancel scan</button>
+      </div>
+
+      <form id="barcode-form" class="barcode-form" novalidate>
+        <label for="barcode-input">Or type the barcode</label>
+        <div class="input-row">
+          <input id="barcode-input" name="barcode" type="text" inputmode="numeric"
+                 autocomplete="off" pattern="[0-9]*" maxlength="14"
+                 placeholder="e.g. 3017624010701" aria-describedby="message">
+          <button type="submit" class="button button-primary">Check</button>
+        </div>
+      </form>
+
+      <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="result" class="card result" aria-labelledby="product-name" hidden>
+      <div id="verdict" class="verdict" hidden>
+        <span id="verdict-icon" class="verdict-icon" aria-hidden="true"></span>
+        <span id="verdict-text"></span>
+      </div>
+      <p id="select-hint" class="hint" hidden>Select your allergens above to get a check.</p>
+
+      <div class="product">
+        <img id="product-image" class="product-image" alt="" hidden>
+        <div>
+          <h2 id="product-name"></h2>
+          <p id="product-brand" class="product-meta"></p>
+          <p id="product-quantity" class="product-meta"></p>
+          <p id="nutriscore" class="nutriscore"></p>
+        </div>
+      </div>
+
+      <h3 id="results-heading" hidden>Your allergens</h3>
+      <ul id="allergen-results" class="allergen-results" aria-labelledby="results-heading"></ul>
+
+      <details id="ingredients">
+        <summary>Ingredients</summary>
+        <p id="ingredients-text"></p>
+      </details>
+
+      <p class="attribution">
+        <a id="source-link" href="https://world.openfoodfacts.org" rel="noopener noreferrer" target="_blank">Data: Open Food Facts (ODbL)</a>
+      </p>
+      <p class="disclaimer">Information from Open Food Facts, a community database. It can be incomplete or out of date. Always check the packaging. This is not medical advice.</p>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <p><span id="app-version">BiteCheck</span> · <a href="/docs">API docs</a></p>
+  </footer>
 </body>
 </html>

@@ -134,3 +134,27 @@ Status is `Accepted` unless marked otherwise.
 - **Context:** Creating an `httpx.AsyncClient` loads the CA bundle, which takes about 0.3 s on the dev machine. The app creates one client per process, but the test suite creates one per test, so the suite went from about 4 s to 32 s.
 - **Decision:** `build_http_client()` passes a TLS context built once with `httpx.create_ssl_context()` and cached with `functools.cache`.
 - **Consequences:** Same certificate verification as before; the suite runs in about 5 s again.
+
+## DR-019 — Use the `Html5Qrcode` core class, not `Html5QrcodeScanner`
+
+- **Date:** 2026-10-28 · **Milestone:** M4 · **Status:** Accepted
+- **Context:** html5-qrcode offers a ready-made UI (`Html5QrcodeScanner`) and a core class (`Html5Qrcode`). The ready-made UI builds its own buttons, file upload and texts, which we cannot style to the spec. The strict CSP (`script-src 'self'`, `style-src 'self'`, no `'unsafe-eval'`) must keep working.
+- **Decision:** Use `Html5Qrcode` directly with our own "Scan barcode" and "Cancel scan" buttons, formats EAN-13, EAN-8 and UPC-A, and `facingMode: "environment"`. The vendored file was inspected before use: its only `new Function` sits in a fallback that runs only when `globalThis` is missing (never in current browsers), and its `innerHTML` writes are only `""` or `"<br>"`; styles are set through the DOM (`element.style`), which the CSP allows.
+- **Consequences:** No CSP violation was seen in the browser test. Real camera scanning can only be checked on a device with a camera (AC-14.3, manual).
+
+## DR-020 — A camera that fails to start gets a more accurate message
+
+- **Date:** 2026-10-28 · **Milestone:** M4 · **Status:** Accepted
+- **Context:** FR-14 uses one message — "Camera scanning needs HTTPS. You can type the barcode instead." — for both a non-secure context and a denied camera permission. On HTTPS with permission denied (or no camera), that text is wrong.
+- **Decision:** The spec text is shown when `window.isSecureContext` is false (or the camera API is missing). If starting the camera fails in a secure context, the scan button is disabled and the page says "The camera could not be started. You can type the barcode instead."
+- **Consequences:** The behaviour (disable scanning, keep manual entry) is unchanged; only the wording is more accurate.
+
+## DR-021 — Small UI choices within FR-13
+
+- **Date:** 2026-10-28 · **Milestone:** M4 · **Status:** Accepted
+- **Context / Decision:**
+  - Verdict texts use the allergen *labels* from `/api/v1/allergens` (e.g. "Contains: Tree nuts"), not the API IDs, and only list the allergens with the matching status.
+  - When the user changes their allergen selection while a product is shown, the page checks the same barcode again so the verdict is never out of date. This is served from the server cache, so it does not use a rate-limit token.
+  - The page validates "digits only" in the browser before calling the API; length and check digit are left to the server (single source of truth).
+  - Light theme only; all text/background pairs were chosen for at least 4.5:1 contrast.
+- **Consequences:** No new endpoints or server behaviour.

@@ -22,3 +22,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - In-memory cache (24 h for found products, 1 h for not-found), stale-if-error fallback, and a per-pod token-bucket rate limit (default 6 requests per minute).
 - Error responses `PRODUCT_NOT_FOUND` (with "add product" link) and `UPSTREAM_UNAVAILABLE` (with `Retry-After: 30`).
 - One INFO log line per Open Food Facts lookup (`upstream`, `upstream_status`, `upstream_duration_ms`, `cache_hit`, `outcome`).
+- M4 web page (mobile-first, no build step): allergen chips saved in the browser only, camera barcode scanner, manual entry, result card with verdict banner, Nutri-Score, per-allergen status, ingredients, attribution and disclaimer; footer with version and commit.
+- Vendored `html5-qrcode` 2.3.8 (Apache-2.0), verified against the npm registry checksum.
