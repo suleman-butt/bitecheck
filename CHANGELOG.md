@@ -24,3 +24,4 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - One INFO log line per Open Food Facts lookup (`upstream`, `upstream_status`, `upstream_duration_ms`, `cache_hit`, `outcome`).
 - M4 web page (mobile-first, no build step): allergen chips saved in the browser only, camera barcode scanner, manual entry, result card with verdict banner, Nutri-Score, per-allergen status, ingredients, attribution and disclaimer; footer with version and commit.
 - Vendored `html5-qrcode` 2.3.8 (Apache-2.0), verified against the npm registry checksum.
+- M5 multi-stage `Dockerfile` (`python:3.12-slim`, non-root UID/GID 10001, OCI labels, build args `APP_VERSION`/`GIT_COMMIT_SHA`/`BUILD_TIME`, no pip in the runtime venv, works with a read-only root filesystem) and `.dockerignore`. Image: 156.5 MB uncompressed, about 53 MB compressed.

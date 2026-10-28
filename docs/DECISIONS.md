@@ -158,3 +158,38 @@ Status is `Accepted` unless marked otherwise.
   - The page validates "digits only" in the browser before calling the API; length and check digit are left to the server (single source of truth).
   - Light theme only; all text/background pairs were chosen for at least 4.5:1 contrast.
 - **Consequences:** No new endpoints or server behaviour.
+
+## DR-022 — `sh -c "exec uvicorn …"` as the container command
+
+- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Accepted
+- **Context:** §10.1 requires `--port ${PORT}`, and NFR-C5 requires an exec-form command so that Uvicorn is PID 1 and receives SIGTERM. Docker's exec form (`CMD ["uvicorn", …]`) does not expand environment variables, so `${PORT}` would be passed literally.
+- **Decision:** `CMD ["sh", "-c", "exec uvicorn … --port ${PORT} …"]`. The shell only expands `${PORT}` and then `exec` replaces itself with Uvicorn. `CMD` rather than `ENTRYPOINT`, so that `docker run bitecheck:local id -u` (AC-C.3) works.
+- **Consequences:** Verified in the container: the log shows `Started server process [1]`, and `docker stop` produced "SIGTERM received…" followed by a graceful shutdown.
+
+## DR-023 — No Docker `HEALTHCHECK`
+
+- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Accepted (mandated by NFR-C10)
+- **Context:** Docker's `HEALTHCHECK` is ignored by Kubernetes, which uses its own liveness and readiness probes (`/health/live`, `/health/ready`, SPEC-03). The slim image also has no `curl`, so a `HEALTHCHECK` would need an extra tool or a Python one-liner.
+- **Decision:** No `HEALTHCHECK` instruction; a static test asserts this.
+- **Consequences:** `docker ps` shows no health status for local runs; Kubernetes probes are configured in SPEC-03.
+
+## DR-024 — How the image size is measured; no pip in the runtime venv
+
+- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Accepted
+- **Context:** NFR-C8 requires an image under 200 MB. Docker Desktop with the containerd image store showed **224 MB** for the first build. That figure counts both the unpacked layers and their compressed copies in the content store.
+- **Decision:** NFR-C8 is measured as the **sum of the uncompressed layer sizes** (`docker history --human=false`), which is what the container uses on disk. The compressed size (`docker save | gzip`) is also recorded, as that is what the registry stores and nodes download. To make the image smaller and remove an unneeded tool, the venv is created `--without-pip` and filled by the base image's pip (`pip --python /opt/venv/bin/python install …`).
+- **Consequences:** First build 169.9 MB → final **156.5 MB** uncompressed (about 53 MB compressed). Of that, the base image is about 134 MB and the venv about 21 MB.
+
+## DR-025 — Image licence label is `NOASSERTION` until a licence is chosen
+
+- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Open — needs the owner's decision
+- **Context:** NFR-C4 requires `org.opencontainers.image.licenses`, but the repository has no licence yet and the spec does not name one.
+- **Decision:** The label comes from a build arg `LICENSE` with default `NOASSERTION` (the SPDX value for "not stated").
+- **Consequences:** Once the owner picks a licence (e.g. MIT) and adds a `LICENSE` file, change the default or pass `--build-arg LICENSE=MIT` in CI.
+
+## DR-026 — Base image pinned by tag, not by digest (for now)
+
+- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Accepted
+- **Context:** `python:3.12-slim` is a moving tag. At build time it was Python 3.12.16 on Debian 13.7 (trixie). Pinning by digest makes builds reproducible but needs a process to pick up security updates.
+- **Decision:** Keep the tag the spec names. Digest pinning plus automated update merge requests (e.g. Renovate) and image scanning belong in the CI pipeline (SPEC-02).
+- **Consequences:** Two builds on different days can have different base layers; the image's OCI `created` and `revision` labels identify each build.

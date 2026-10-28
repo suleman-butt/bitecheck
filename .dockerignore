@@ -1,0 +1,24 @@
+# NFR-C7 / NFR-C9: only app/ and requirements.txt are needed in the build context.
+.git
+.gitignore
+.gitattributes
+tests/
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+reports/
+docs/
+.env*
+.vscode/
+.idea/
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.md
+!app/static/vendor/README.md
+requirements-dev.txt
+pyproject.toml
+Dockerfile
+.dockerignore

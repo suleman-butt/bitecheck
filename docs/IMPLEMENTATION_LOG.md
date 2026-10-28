@@ -119,3 +119,32 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Open points
 - AC-14.3 (phone scan over HTTPS) and the README screenshot of the result card — manual, for M6 / after SPEC-03.
+
+---
+
+## M5 — Container image (2026-10-28)
+
+### What was done
+- `Dockerfile`: `builder` stage creates `/opt/venv` (without pip, DR-024) and installs `requirements.txt`; the final `python:3.12-slim` stage copies only the venv and `app/`, precompiles bytecode (the root filesystem is read-only at runtime), creates user/group `bitecheck` with UID/GID 10001, sets the OCI labels and the `APP_VERSION`/`GIT_COMMIT_SHA`/`BUILD_TIME` env vars from build args, `EXPOSE 8080`, runs Uvicorn as PID 1 via `sh -c "exec …"` (DR-022). No `HEALTHCHECK` (DR-023).
+- `.dockerignore`: everything from NFR-C7 plus caches, dev files and Markdown.
+- `tests/unit/test_container_files.py`: static checks of NFR-C1–C7, C9 and C10, so regressions are caught without Docker (NFR-Q4).
+
+### Verification (Docker Desktop 29.8.2, containerd image store)
+- **AC-C.1** `docker build --build-arg APP_VERSION=1.0.0 --build-arg GIT_COMMIT_SHA=abc1234 --build-arg BUILD_TIME=… -t bitecheck:local .` succeeded (first build about 29 s).
+- **AC-C.2** `docker run -p 8090:8080 bitecheck:local` (host port 8090 because 8080 was busy): `/health/ready` → 200 `{"status":"ready"}`; `/version` → `1.0.0`, `abc1234`; `GET /` → 200 `text/html`.
+- **AC-C.3** `docker run --rm bitecheck:local id -u` → `10001`.
+- **AC-C.4** `docker run --read-only --tmpfs /tmp -p 8091:8080 bitecheck:local`: page, `/api/v1/allergens`, vendored JS and a live product lookup (production Open Food Facts) all returned 200.
+- **Startup:** about 2.0 s from container start to "Application startup complete" (§10.4: under 5 s).
+- **SIGTERM (open point from M1):** `docker stop` → log line "SIGTERM received, readiness now reports shutting_down", then uvicorn "Shutting down" → "Application shutdown complete"; 0.23 s, exit code 0. Uvicorn ran as PID 1.
+- **NFR-C8:** 156.5 MB uncompressed (sum of layers), about 53 MB compressed (DR-024).
+- Labels checked with `docker image inspect`. Base at build time: Python 3.12.16, Debian 13.7 (DR-026).
+- Tests: **197 passed**, coverage 99.5 %; ruff clean.
+
+### Problems and workarounds
+- **Image size looked too big:** 224 MB reported by `docker image ls`, which with the containerd store includes compressed and unpacked copies. Measured properly and removed pip from the venv (DR-024).
+- **Git Bash path conversion:** `--tmpfs /tmp` was rewritten to a Windows path (`C:/…`) and the container failed to start ("mount path must be absolute"); my wait loop then had no timeout and hung until stopped. Fix: `MSYS_NO_PATHCONV=1` and a bounded loop. With path conversion disabled, `curl -o /dev/null` (Windows curl) then failed with exit code 23 even though the HTTP status was 200, which briefly looked like "not ready". The container logs showed the app had been ready after 2 s. Lesson: run Docker commands in WSL2 or PowerShell, as the spec intends, or avoid Unix paths as arguments in Git Bash.
+- **Readiness 503 during shutdown** cannot be observed from outside a single container, because Uvicorn closes its listening socket on SIGTERM. The flip is proven by the log line here and by the unit test in M1. In Kubernetes the probe matters together with a `preStop` delay (SPEC-03).
+
+### Open points
+- **AC-C.5 (manual):** open `http://localhost:8080` in a desktop browser with a webcam and scan a real barcode. The built-in test browser blocks the camera.
+- **DR-025:** choose a licence for the repository / image label.
