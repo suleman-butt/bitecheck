@@ -59,7 +59,7 @@ Status is `Accepted` unless marked otherwise.
 - **Date:** 2026-10-28 · **Milestone:** M1 · **Status:** Accepted
 - **Context:** AC-02.3 requires `503 shutting_down` after SIGTERM. Uvicorn handles SIGTERM itself and only runs the lifespan shutdown *after* in-flight requests have finished, which is too late for the readiness probe.
 - **Decision:** During lifespan startup the app wraps the existing Python SIGTERM handler (uvicorn's): the wrapper sets `shutting_down = True`, then calls uvicorn's handler, which starts the normal graceful shutdown. The lifespan shutdown also sets the flag and restores the original handler. If no Python-level handler exists (e.g. under the test client), nothing is installed.
-- **Consequences:** Readiness reports `shutting_down` from the moment SIGTERM arrives. Note: uvicorn also stops accepting new connections on SIGTERM, so Kubernetes usually removes the endpoint first; a `preStop` delay is a SPEC-03 concern. Behaviour in a Linux container is to be verified in M5.
+- **Consequences:** Readiness reports `shutting_down` from the moment SIGTERM arrives. Note: uvicorn also stops accepting new connections on SIGTERM, so Kubernetes usually removes the endpoint first; a `preStop` delay is a SPEC-03 concern. Verified in a Linux container in M5: `docker stop` logged "SIGTERM received, readiness now reports shutting_down", then a graceful shutdown in 0.23 s with exit code 0.
 
 ## DR-009 — Staging product images are not shown
 
@@ -140,7 +140,7 @@ Status is `Accepted` unless marked otherwise.
 - **Date:** 2026-10-28 · **Milestone:** M4 · **Status:** Accepted
 - **Context:** html5-qrcode offers a ready-made UI (`Html5QrcodeScanner`) and a core class (`Html5Qrcode`). The ready-made UI builds its own buttons, file upload and texts, which we cannot style to the spec. The strict CSP (`script-src 'self'`, `style-src 'self'`, no `'unsafe-eval'`) must keep working.
 - **Decision:** Use `Html5Qrcode` directly with our own "Scan barcode" and "Cancel scan" buttons, formats EAN-13, EAN-8 and UPC-A, and `facingMode: "environment"`. The vendored file was inspected before use: its only `new Function` sits in a fallback that runs only when `globalThis` is missing (never in current browsers), and its `innerHTML` writes are only `""` or `"<br>"`; styles are set through the DOM (`element.style`), which the CSP allows.
-- **Consequences:** No CSP violation was seen in the browser test. Real camera scanning can only be checked on a device with a camera (AC-14.3, manual).
+- **Consequences:** No CSP violation was seen in the browser test. Real camera scanning was confirmed with a desktop webcam on `localhost` in M5 (AC-C.5, by the owner); scanning on a phone over HTTPS (AC-14.3) is still to be checked after SPEC-03.
 
 ## DR-020 — A camera that fails to start gets a more accurate message
 
@@ -180,12 +180,12 @@ Status is `Accepted` unless marked otherwise.
 - **Decision:** NFR-C8 is measured as the **sum of the uncompressed layer sizes** (`docker history --human=false`), which is what the container uses on disk. The compressed size (`docker save | gzip`) is also recorded, as that is what the registry stores and nodes download. To make the image smaller and remove an unneeded tool, the venv is created `--without-pip` and filled by the base image's pip (`pip --python /opt/venv/bin/python install …`).
 - **Consequences:** First build 169.9 MB → final **156.5 MB** uncompressed (about 53 MB compressed). Of that, the base image is about 134 MB and the venv about 21 MB.
 
-## DR-025 — Image licence label is `NOASSERTION` until a licence is chosen
+## DR-025 — Project licence: MIT
 
-- **Date:** 2026-10-28 · **Milestone:** M5 · **Status:** Open — needs the owner's decision
-- **Context:** NFR-C4 requires `org.opencontainers.image.licenses`, but the repository has no licence yet and the spec does not name one.
-- **Decision:** The label comes from a build arg `LICENSE` with default `NOASSERTION` (the SPDX value for "not stated").
-- **Consequences:** Once the owner picks a licence (e.g. MIT) and adds a `LICENSE` file, change the default or pass `--build-arg LICENSE=MIT` in CI.
+- **Date:** 2026-10-28 · **Milestone:** M5, resolved in M6 · **Status:** Accepted
+- **Context:** NFR-C4 requires `org.opencontainers.image.licenses`, but the repository had no licence and the spec does not name one. In M5 the label defaulted to `NOASSERTION` (SPDX for "not stated"). The repository is public.
+- **Decision:** The owner chose the **MIT licence** for BiteCheck's own code. A `LICENSE` file was added, and the Dockerfile's `LICENSE` build arg now defaults to `MIT`. Third-party parts keep their licences: html5-qrcode is Apache-2.0 (licence file vendored next to it); Open Food Facts data is ODbL 1.0 and its images CC BY-SA 3.0 — data is fetched at runtime and not part of the repository, apart from the small test fixtures, which are attributed in their README.
+- **Consequences:** Others may reuse the code with attribution. The image label reads `MIT`.
 
 ## DR-026 — Base image pinned by tag, not by digest (for now)
 
@@ -193,3 +193,10 @@ Status is `Accepted` unless marked otherwise.
 - **Context:** `python:3.12-slim` is a moving tag. At build time it was Python 3.12.16 on Debian 13.7 (trixie). Pinning by digest makes builds reproducible but needs a process to pick up security updates.
 - **Decision:** Keep the tag the spec names. Digest pinning plus automated update merge requests (e.g. Renovate) and image scanning belong in the CI pipeline (SPEC-02).
 - **Consequences:** Two builds on different days can have different base layers; the image's OCI `created` and `revision` labels identify each build.
+
+## DR-027 — Per-pod cache; a shared cache is future work
+
+- **Date:** 2026-10-28 · **Milestone:** M6 (recorded late; the design dates from M3) · **Status:** Accepted (required by §8.2)
+- **Context:** §8.2 requires this note. Each BiteCheck pod keeps its own in-memory cache and its own rate-limit bucket. With N replicas, the same barcode can be fetched from Open Food Facts up to N times, and each pod starts with an empty cache after a restart or rolling update.
+- **Decision:** Keep the cache per pod for v1. This keeps the server stateless and needs no extra infrastructure; the per-pod rate limit (6/min) is sized so that two replicas stay below Open Food Facts' 15 requests per minute per IP (§8.4).
+- **Consequences:** Cache hit rate drops as replicas are added, and the rate-limit sizing must be revisited if more than two replicas share one outgoing IP. A shared cache (e.g. Redis / Google Cloud Memorystore) and a shared rate limiter are future work (Appendix B of the spec). This note was missed in M3 and added during the M6 documentation review.

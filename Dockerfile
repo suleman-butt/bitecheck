@@ -21,7 +21,7 @@ ARG APP_VERSION=0.0.0-dev
 ARG GIT_COMMIT_SHA=unknown
 ARG BUILD_TIME=unknown
 ARG SOURCE_URL=https://gitlab.com/sulemanb/devops-cloud/bitecheck
-ARG LICENSE=NOASSERTION
+ARG LICENSE=MIT
 
 # NFR-C4
 LABEL org.opencontainers.image.title="bitecheck" \

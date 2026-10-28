@@ -1,0 +1,186 @@
+# BiteCheck — Check before you bite
+
+BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
+
+![BiteCheck result card](docs/screenshot-result.png)
+
+> Sample application for the IU M.Sc. project *Container Orchestration* (DLMDCCPCO01), Task 2: Continuous Deployment with Containers. Specification: SPEC-01 v2.1.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B["Browser<br/>(HTML + JS, html5-qrcode)<br/>allergens in localStorage"]
+    subgraph Pod["BiteCheck container (FastAPI + Uvicorn)"]
+        API["REST API /api/v1"]
+        C[("In-memory cache<br/>24 h found / 1 h not found<br/>+ stale-if-error")]
+        RL["Rate limiter<br/>6 req/min per pod"]
+    end
+    OFF["Open Food Facts API<br/>world.openfoodfacts.org"]
+    B -- "GET /api/v1/products/{barcode}?allergens=…" --> API
+    API --> C
+    C -- "cache miss" --> RL
+    RL -- "HTTPS, 3 s timeout, no retries" --> OFF
+```
+
+- **Stateless:** no database. Each pod has its own in-memory cache, so any number of replicas can run.
+- **Graceful degradation:** if Open Food Facts is slow, down or rate-limiting, BiteCheck serves the last known product data (marked `stale`) or answers `503` with `Retry-After: 30`. Readiness never depends on Open Food Facts.
+- **One image, one process:** the same container serves the web page (`/`, `/static/*`) and the API.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | Web page |
+| `GET /api/v1/allergens` | The 14 EU allergens |
+| `GET /api/v1/products/{barcode}?allergens=milk,nuts` | Product lookup and allergen verdict |
+| `GET /health/live`, `GET /health/ready` | Kubernetes liveness / readiness probes |
+| `GET /version` | Version, commit, build time, environment |
+| `GET /docs`, `GET /openapi.json` | Swagger UI / OpenAPI |
+
+---
+
+## Run locally (WSL2)
+
+Requires Python 3.12.
+
+```bash
+python3.12 -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+uvicorn app.main:app --reload --port 8080
+```
+
+Open <http://localhost:8080>. The camera works on `localhost` without HTTPS.
+
+On Windows without WSL2, activate the venv with `.venv\Scripts\activate` instead. Everything else is the same.
+
+To use the Open Food Facts **staging** server instead of production:
+
+```bash
+OFF_BASE_URL=https://world.openfoodfacts.net OFF_BASIC_AUTH=off:off uvicorn app.main:app --reload --port 8080
+```
+
+## Tests and lint
+
+```bash
+ruff check .
+```
+
+```bash
+ruff format --check .
+```
+
+```bash
+pytest --junitxml=reports/junit.xml --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml --cov-fail-under=85
+```
+
+The tests never call the real Open Food Facts API: all HTTP calls are mocked with `respx`, and a test-wide guard fails any call that is not mocked. Time-dependent logic (cache, rate limiter) uses an injected fake clock. Every acceptance criterion `AC-xx.y` of the spec has a test with its ID in the name (e.g. `test_ac_05_8_stale_entry_served_when_upstream_fails`).
+
+Current state: 197 tests, 99.5 % line coverage; `barcode.py`, `allergens.py`, `assessment.py`, `normalise.py` and `off_client.py` at 100 %.
+
+## Build and run with Docker
+
+```bash
+docker build --build-arg APP_VERSION=1.0.0 --build-arg GIT_COMMIT_SHA=abc1234 --build-arg BUILD_TIME=2026-10-28T12:00:00Z -t bitecheck:local .
+```
+
+```bash
+docker run --rm -p 8080:8080 bitecheck:local
+```
+
+Then check:
+
+```bash
+curl http://localhost:8080/health/ready
+```
+
+```bash
+curl http://localhost:8080/version
+```
+
+and open <http://localhost:8080>. More checks:
+
+```bash
+docker run --rm bitecheck:local id -u
+```
+
+prints `10001` (non-root), and the container also runs with a read-only root filesystem:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp -p 8080:8080 bitecheck:local
+```
+
+Image facts: multi-stage build on `python:3.12-slim`, about 157 MB uncompressed (about 53 MB compressed), runs as UID/GID 10001, Uvicorn is PID 1 and shuts down gracefully on `SIGTERM`, no Docker `HEALTHCHECK` (Kubernetes probes are used).
+
+> On Windows, run Docker commands in PowerShell or WSL2, not Git Bash: Git Bash rewrites `/tmp` into a Windows path.
+
+## Configuration
+
+All settings are environment variables.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8080` | Listen port |
+| `APP_ENV` | `local` | `local` / `staging` / `production` |
+| `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
+| `APP_VERSION` | `0.0.0-dev` | Injected at build |
+| `GIT_COMMIT_SHA` | `unknown` | Injected at build |
+| `BUILD_TIME` | `unknown` | ISO 8601, injected at build |
+| `OFF_BASE_URL` | `https://world.openfoodfacts.org` | Staging: `https://world.openfoodfacts.net` |
+| `OFF_BASIC_AUTH` | *(empty)* | `off:off` for the OFF staging server; treat as a secret in Kubernetes |
+| `OFF_CONTACT_EMAIL` | `contact@example.com` | Goes into the User-Agent; set the real value at deploy time |
+| `OFF_TIMEOUT_SECONDS` | `3.0` | Upstream timeout |
+| `OFF_MAX_REQUESTS_PER_MINUTE` | `6` | Per-pod outbound limit (2 replicas stay below Open Food Facts' 15/min) |
+| `CACHE_MAX_ENTRIES` | `1000` | Cache size |
+| `CACHE_TTL_SECONDS` | `86400` | Found products |
+| `CACHE_NOT_FOUND_TTL_SECONDS` | `3600` | Not-found results |
+
+Logs are JSON on stdout, one object per line, with a request ID (`X-Request-ID`) on every line.
+
+## Privacy
+
+Allergy information is health data (GDPR Art. 9), so BiteCheck is built to keep it away from the server:
+
+- Your allergen selection is stored **only in your browser** (`localStorage`, key `bitecheck.allergens`).
+- It is sent with each lookup and used only to compute the verdict. The server **never stores and never logs** it: logs contain the route template (e.g. `/api/v1/products/{barcode}`), never query strings. An automated test asserts this.
+- No accounts, no cookies, no analytics, no trackers. The page loads nothing from other sites except product pictures from `images.openfoodfacts.org`.
+
+## Disclaimer
+
+BiteCheck gives information, not medical advice. Product data comes from Open Food Facts, a community database. It can be incomplete or out of date. **Always check the packaging.** BiteCheck never calls a product "safe".
+
+## Data attribution
+
+- Product data: © Open Food Facts contributors, [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- Product images: © Open Food Facts contributors, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- Barcode scanning: [html5-qrcode](https://github.com/mebjas/html5-qrcode) 2.3.8, Apache-2.0, vendored in `app/static/vendor/`.
+
+---
+
+## Manual checks
+
+| Check | Result |
+|---|---|
+| AC-14.3 — scan on a phone over HTTPS shows the result card | **Pending.** Needs the HTTPS deployment (SPEC-03). |
+| AC-14.4 — over plain HTTP the scan button is disabled with the HTTPS message; manual entry works | **Passed** (2026-10-28, page opened via the LAN IP). |
+| AC-C.5 — desktop browser on `http://localhost:8080`, scan a real barcode with the webcam | **Passed** (2026-10-28, checked by the project owner: barcode read reliably, result shown very quickly). |
+
+## Project documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [docs/DECISIONS.md](docs/DECISIONS.md) — decision records
+- [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) — what was done per milestone, verification, problems
+
+## Licence
+
+BiteCheck's code is released under the [MIT licence](LICENSE). Third-party components and data keep their own licences (see *Data attribution*).

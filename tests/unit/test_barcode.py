@@ -29,7 +29,7 @@ def test_ac_10_1_invalid_barcodes(barcode: str, reason: str) -> None:
     assert exc_info.value.status_code == 400
 
 
-def test_ac_04_3_invalid_check_digit_message_matches_spec() -> None:
+def test_ac_10_1_invalid_check_digit_message_matches_spec() -> None:
     with pytest.raises(InvalidBarcodeError) as exc_info:
         validate_barcode("4006381333932")
     assert exc_info.value.message == "Barcode '4006381333932' has an invalid check digit."

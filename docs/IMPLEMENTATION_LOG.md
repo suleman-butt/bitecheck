@@ -30,7 +30,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **Deprecation warning:** Starlette 1.10 warns that using `httpx` with `starlette.testclient` is deprecated in favour of `httpx2`. It is only a warning; the spec mandates httpx and respx (which mocks httpx), so no change for now. To be revisited if a future Starlette release removes httpx support.
 
 ### Open points
-- SIGTERM → readiness 503 in a real Linux container (M5).
+- SIGTERM → readiness 503 in a real Linux container (M5) — verified in M5.
 
 ---
 
@@ -149,4 +149,42 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **AC-C.5 — passed.** The owner ran `docker run --rm -p 8080:8080 bitecheck:local` (PowerShell/WSL2), opened `http://localhost:8080` in a desktop browser, selected allergens, scanned a real product barcode with the webcam and got the result card. In a dedicated follow-up test of the camera scanner the owner confirmed: the barcode was read reliably and the result appeared very quickly. No changes to the scanner settings (scan box 250 × 150 px, 10 fps) were needed. The owner also re-checked `/health/ready`, `/version`, the `--read-only --tmpfs /tmp` variant and the graceful stop with Ctrl+C, and reported all working.
 
 ### Open points
-- **DR-025:** choose a licence for the repository / image label.
+- **DR-025:** choose a licence for the repository / image label — resolved in M6 (MIT).
+
+---
+
+## M6 — README, documentation review and release 1.0.0 (2026-10-28)
+
+### What was done
+- `README.md` with all nine parts of §14: what BiteCheck does, architecture (Mermaid diagram, rendered by GitLab), running locally in WSL2, tests and lint, Docker build and run, configuration table, privacy, disclaimer, data attribution; plus an endpoint table, the status of the manual checks and links to the project documentation.
+- Licence: the owner chose MIT. Added `LICENSE`, set the Dockerfile's `LICENSE` build arg to `MIT` and updated DR-025. Added the ODbL notice to the fixture README.
+- `CHANGELOG.md`: the `[Unreleased]` entries were consolidated into release **`[1.0.0] - 2026-10-28`**, with known limitations; compare/tag links added. Tagged `v1.0.0` in git.
+- Documentation review:
+  - **Gap found:** the note required by §8.2 that the cache is per pod and a shared cache is future work was missing. Added as **DR-027**; it should have been written in M3.
+  - Updated DR-008 (SIGTERM now verified in a container) and DR-019 (webcam scanning verified, phone scan pending), and marked resolved open points in this log.
+  - **Mislabelled test:** `test_ac_04_3_…` used an AC ID that does not exist in the spec (taken from the example name in §0). It tests AC-10.1 and was renamed `test_ac_10_1_invalid_check_digit_message_matches_spec`.
+
+### Verification (Definition of Done, §15)
+| Item | Status |
+|---|---|
+| All automated AC-xx.y covered by named tests and passing | Done. Test names cover AC-01.1, 02.1–02.3, 03.1–03.2, 04.1, 05.1–05.10, 06.1–06.2, 07.1–07.5, 08.1, 09.1, 10.1, 11.1–11.6, 12.1, 12.3, 14.1, 14.2. AC-12.2 was a one-off check against staging (M2); AC-C.1–C.5 were checked with Docker (M5) and backed by static Dockerfile tests. |
+| Coverage NFR-Q3 | Done. 99.5 % total; `barcode`, `allergens`, `assessment`, `normalise` (and `off_client`) at 100 %. |
+| No test makes a real network call | Done. respx guard with `assert_all_mocked`, with a test proving it blocks un-mocked calls. |
+| Ruff lint + format | Done. No findings. |
+| Image builds, runs as UID 10001, works with `--read-only` | Done. Rebuilt as `bitecheck:1.0.0` in M6: 156.5 MB, label `licenses=MIT`, ready, `/version` correct, graceful SIGTERM. |
+| `/version` and footer reflect build args | Done (M4 browser test, M5/M6 container runs). |
+| Manual checks AC-14.3, AC-14.4, AC-C.5 noted in README | AC-14.4 and AC-C.5 passed. **AC-14.3 pending** (needs HTTPS, SPEC-03). |
+| No features beyond the spec | Done. Additions are recorded as decisions (e.g. extra error codes DR-006, re-check on allergen change DR-021, `outcome` log field DR-016). |
+| README and DECISIONS written | Done. 27 decision records. |
+| One commit per milestone | Done: `feat(m1)` … `feat(m5)`, `docs(m6)`, plus small `chore`/`docs` commits for line endings and log corrections. |
+- Secrets scan of the repository (`git grep` for password/secret/token/API-key assignments): none. The only credential-like string is `off:off`, the public login of the Open Food Facts staging server, published in the spec; it is used only in tests and docs.
+
+### Problems and workarounds
+- **Missing screenshot:** the README references `docs/screenshot-result.png`, but no screenshot has been added yet; the owner will add one (the browser used for testing cannot save screenshots to the repository).
+- **Label check in PowerShell:** `docker image inspect --format '{{index .Config.Labels "org.…"}}'` failed because of PowerShell quoting; read the labels via `ConvertFrom-Json` instead.
+- The M6 test image was built from the working tree before the M6 commit, so its `revision` label is the previous commit (`bb8eee0`). Release images should be built by the CI pipeline from the `v1.0.0` tag (SPEC-02).
+
+### Open points (carried into SPEC-02 / SPEC-03)
+- AC-14.3: scan on a phone over HTTPS, plus README screenshot.
+- Base image digest pinning and image scanning in CI (DR-026).
+- Shared cache / rate limiter if more than two replicas share an outgoing IP (DR-027).

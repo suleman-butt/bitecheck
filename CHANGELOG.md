@@ -5,23 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-10-28
+
+First release, implementing SPEC-01 v2.1 (milestones M1–M6).
+
 ### Added
-- M1 skeleton: FastAPI app factory, settings from environment variables (SPEC-01 §10.2).
-- `GET /health/live`, `GET /health/ready` (503 while starting or shutting down), `GET /version`.
-- JSON logging to stdout with request IDs; one access-log line per request using the route template; health checks logged at DEBUG only.
-- Security headers (CSP, `nosniff`, `no-referrer`, `Permissions-Policy`) on every response, with a relaxed CSP on `/docs` only.
-- Uniform error format for validation errors, unknown routes, wrong methods and unhandled exceptions.
-- OpenAPI at `/openapi.json`, Swagger UI at `/docs`.
-- Placeholder `index.html` (the real page follows in M4).
-- Ruff and pytest configuration; test-wide guard that fails any un-mocked HTTP call.
-- M2 pure logic: GS1 barcode validation (EAN-8, UPC-A, EAN-13, GTIN-14), the 14 EU allergens with Open Food Facts tag mapping and query parsing, the allergen verdict logic, and normalisation of Open Food Facts product JSON.
-- Open Food Facts fixtures in `tests/fixtures/off/`, based on real staging responses where possible.
-- `.gitattributes` forcing LF line endings.
-- M3 `GET /api/v1/allergens` and `GET /api/v1/products/{barcode}?allergens=...` with allergen verdict.
-- Open Food Facts client: shared `httpx.AsyncClient`, User-Agent, optional Basic auth (staging), timeout, no retries.
-- In-memory cache (24 h for found products, 1 h for not-found), stale-if-error fallback, and a per-pod token-bucket rate limit (default 6 requests per minute).
-- Error responses `PRODUCT_NOT_FOUND` (with "add product" link) and `UPSTREAM_UNAVAILABLE` (with `Retry-After: 30`).
-- One INFO log line per Open Food Facts lookup (`upstream`, `upstream_status`, `upstream_duration_ms`, `cache_hit`, `outcome`).
-- M4 web page (mobile-first, no build step): allergen chips saved in the browser only, camera barcode scanner, manual entry, result card with verdict banner, Nutri-Score, per-allergen status, ingredients, attribution and disclaimer; footer with version and commit.
-- Vendored `html5-qrcode` 2.3.8 (Apache-2.0), verified against the npm registry checksum.
-- M5 multi-stage `Dockerfile` (`python:3.12-slim`, non-root UID/GID 10001, OCI labels, build args `APP_VERSION`/`GIT_COMMIT_SHA`/`BUILD_TIME`, no pip in the runtime venv, works with a read-only root filesystem) and `.dockerignore`. Image: 156.5 MB uncompressed, about 53 MB compressed.
+- **Web page** (mobile-first, no build step): allergen chips saved only in the browser, camera barcode scanner (vendored `html5-qrcode` 2.3.8, Apache-2.0, checksum-verified), manual barcode entry, result card with verdict banner (colour, icon and text), product picture, Nutri-Score, per-allergen status, ingredients, Open Food Facts attribution and disclaimer; footer with version and commit.
+- **API:** `GET /api/v1/allergens` (the 14 allergens of Regulation (EU) No 1169/2011, Annex II) and `GET /api/v1/products/{barcode}?allergens=…` with allergen verdict (`contains`, `may_contain`, `not_listed`, `unknown`).
+- **Barcode validation:** EAN-8, UPC-A, EAN-13 and GTIN-14 with GS1 check digit; invalid barcodes are rejected without calling Open Food Facts.
+- **Open Food Facts client:** one shared `httpx.AsyncClient` per process, User-Agent, optional Basic auth for the staging server, 3 s timeout, no retries; normalisation of product JSON.
+- **Resilience:** in-memory cache (24 h for found products, 1 h for not-found), stale-if-error fallback, per-pod token-bucket rate limit (default 6 requests per minute); errors `PRODUCT_NOT_FOUND` (with "add product" link) and `UPSTREAM_UNAVAILABLE` (with `Retry-After: 30`).
+- **Platform endpoints:** `GET /health/live`, `GET /health/ready` (503 while starting and from SIGTERM on), `GET /version`; OpenAPI at `/openapi.json`, Swagger UI at `/docs`.
+- **Observability and privacy:** JSON logs on stdout with request IDs; one access-log line per request using the route template, never the query string; one log line per Open Food Facts lookup; health checks logged at DEBUG only.
+- **Security headers** (CSP, `nosniff`, `no-referrer`, `Permissions-Policy`) on every response, with a relaxed CSP on `/docs` only; uniform JSON error format for all errors.
+- **Container:** multi-stage `Dockerfile` on `python:3.12-slim`, non-root UID/GID 10001, OCI labels, build args `APP_VERSION` / `GIT_COMMIT_SHA` / `BUILD_TIME`, no pip in the runtime venv, works with a read-only root filesystem; `.dockerignore`. Image about 157 MB uncompressed, about 53 MB compressed.
+- **Quality:** 197 automated tests (all HTTP mocked, fake clock, test-wide network guard), 99.5 % line coverage; ruff lint and format configuration.
+- **Documentation:** README, decision records (`docs/DECISIONS.md`), implementation log (`docs/IMPLEMENTATION_LOG.md`), this changelog; MIT `LICENSE`; `.gitattributes` forcing LF line endings.
+
+### Known limitations
+- Camera scanning on a phone over HTTPS (AC-14.3) is not yet verified; it needs the HTTPS deployment of SPEC-03.
+- The cache is per pod; a shared cache is future work (DR-013, DR-017).
+
+[Unreleased]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.0.0...main
+[1.0.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/tags/v1.0.0
