@@ -146,7 +146,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **Readiness 503 during shutdown** cannot be observed from outside a single container, because Uvicorn closes its listening socket on SIGTERM. The flip is proven by the log line here and by the unit test in M1. In Kubernetes the probe matters together with a `preStop` delay (SPEC-03).
 
 ### Manual checks by the project owner (2026-10-28)
-- **AC-C.5 — passed.** The owner ran `docker run --rm -p 8080:8080 bitecheck:local` (PowerShell/WSL2), opened `http://localhost:8080` in a desktop browser, selected allergens, scanned a real product barcode with the webcam and got the result card. The owner also re-checked `/health/ready`, `/version`, the `--read-only --tmpfs /tmp` variant and the graceful stop with Ctrl+C, and reported all working.
+- **AC-C.5 — passed.** The owner ran `docker run --rm -p 8080:8080 bitecheck:local` (PowerShell/WSL2), opened `http://localhost:8080` in a desktop browser, selected allergens, scanned a real product barcode with the webcam and got the result card. In a dedicated follow-up test of the camera scanner the owner confirmed: the barcode was read reliably and the result appeared very quickly. No changes to the scanner settings (scan box 250 × 150 px, 10 fps) were needed. The owner also re-checked `/health/ready`, `/version`, the `--read-only --tmpfs /tmp` variant and the graceful stop with Ctrl+C, and reported all working.
 
 ### Open points
 - **DR-025:** choose a licence for the repository / image label.
