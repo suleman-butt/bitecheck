@@ -1,0 +1,121 @@
+# BiteCheck CI/CD pipeline (SPEC-02).
+# M7: quality gate — the verify stage. Build, publish, deploy and release
+# stages are added in M8–M10. All images and tools are pinned (see DR-031).
+
+workflow:
+  rules:
+    # Merge request pipelines (verify + later image:verify, no cloud access).
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A branch push while an MR is open: the MR pipeline runs instead.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    # Main pipeline.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    # Feature branch without an MR: verify stage only.
+    - if: $CI_COMMIT_BRANCH
+    # Tag pipelines (release:retag) are added in M9.
+
+stages:
+  - verify
+
+variables:
+  PYTHON_IMAGE: python:3.12.16-slim
+  PIP_CACHE_DIR: $CI_PROJECT_DIR/.cache/pip
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+
+default:
+  interruptible: true
+
+.python:
+  image: $PYTHON_IMAGE
+  cache:
+    key:
+      files:
+        - requirements.txt
+        - requirements-dev.txt
+    paths:
+      - .cache/pip
+
+lint:python:
+  extends: .python
+  stage: verify
+  timeout: 10m
+  script:
+    # Same ruff version as requirements-dev.txt (single source of the pin).
+    - pip install "$(grep '^ruff==' requirements-dev.txt)"
+    - ruff --version
+    - ruff check .
+    - ruff format --check .
+
+lint:dockerfile:
+  stage: verify
+  image: hadolint/hadolint:v2.15.1-debian
+  timeout: 5m
+  script:
+    - hadolint --version
+    - hadolint Dockerfile
+
+lint:shell:
+  stage: verify
+  image: koalaman/shellcheck-alpine:v0.11.0
+  timeout: 5m
+  script:
+    - shellcheck --version
+    # ci/*.sh and infra/**/*.sh; infra/ does not exist until SPEC-04.
+    - files="$(find ci infra -type f -name '*.sh' 2>/dev/null | sort || true)"
+    - test -n "$files"
+    - echo "$files"
+    - shellcheck $files
+
+check:version:
+  stage: verify
+  image: $PYTHON_IMAGE
+  timeout: 5m
+  script:
+    - bash ci/check_version.sh
+
+test:pytest:
+  extends: .python
+  stage: verify
+  timeout: 15m
+  script:
+    - pip install -r requirements-dev.txt
+    # SPEC-01 NFR-Q2, unchanged.
+    - pytest --junitxml=reports/junit.xml --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml --cov-fail-under=85
+  coverage: '/Total coverage: \d+(?:\.\d+)?%/'
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/
+    reports:
+      junit: reports/junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/coverage.xml
+
+security:dependencies:
+  extends: .python
+  stage: verify
+  timeout: 10m
+  script:
+    - pip install pip-audit==2.10.1
+    # Runtime dependencies only (incl. transitive ones, resolved by pip-audit).
+    - pip-audit --progress-spinner off --desc on -r requirements.txt
+
+security:secrets:
+  stage: verify
+  image:
+    name: zricethezav/gitleaks:v8.30.1
+    entrypoint: [""]
+  timeout: 5m
+  variables:
+    # Full history, not the default shallow clone.
+    GIT_DEPTH: "0"
+  script:
+    - gitleaks version
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # Whole history of the commit under test only. The default (git log --all)
+    # would also scan other branches the runner fetched (DR-030).
+    - gitleaks git --log-opts="HEAD" --redact --verbose --no-banner .

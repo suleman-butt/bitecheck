@@ -25,3 +25,6 @@ reports/
 .idea/
 .DS_Store
 Thumbs.db
+
+# CI caches (pip cache of the GitLab pipeline)
+.cache/
