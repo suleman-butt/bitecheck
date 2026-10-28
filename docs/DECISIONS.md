@@ -200,3 +200,57 @@ Status is `Accepted` unless marked otherwise.
 - **Context:** §8.2 requires this note. Each BiteCheck pod keeps its own in-memory cache and its own rate-limit bucket. With N replicas, the same barcode can be fetched from Open Food Facts up to N times, and each pod starts with an empty cache after a restart or rolling update.
 - **Decision:** Keep the cache per pod for v1. This keeps the server stateless and needs no extra infrastructure; the per-pod rate limit (6/min) is sized so that two replicas stay below Open Food Facts' 15 requests per minute per IP (§8.4).
 - **Consequences:** Cache hit rate drops as replicas are added, and the rate-limit sizing must be revisited if more than two replicas share one outgoing IP. A shared cache (e.g. Redis / Google Cloud Memorystore) and a shared rate limiter are future work (Appendix B of the spec). This note was missed in M3 and added during the M6 documentation review.
+
+## DR-028 — CI/CD tool: GitLab CI
+
+- **Date:** 2026-10-28 · **Milestone:** M7 · **Status:** Accepted
+- **Context:** SPEC-02 needs a CI/CD tool for the pipeline prototype and asks for a comparison of the options actually considered. The repository is already hosted on GitLab.com (`sulemanb/devops-cloud/bitecheck`, Free tier, public). Criteria: integration with version control, container support, hosted runners, security features, cost on free tiers, learning curve, fit for the course.
+- **Options compared:**
+  | Criterion | GitLab CI (GitLab.com) | Jenkins | GitHub Actions | Google Cloud Build |
+  |---|---|---|---|---|
+  | Version control integration | Built in: MR pipelines, merge checks, environments, test and coverage widgets on the MR | Plugins and webhooks to an external Git host | Built in, but the code would have to move to GitHub | Triggers from GitLab exist, but no MR widgets or merge checks in GitLab |
+  | Container support | Docker executor, every job runs in a chosen image; Docker-in-Docker on hosted runners | Possible via Docker/Kubernetes agents that we would have to set up | Container jobs and service containers | Every step is a container; builds run in GCP |
+  | Hosted runners | Yes (shared Linux runners) | No; we would run and patch the controller and agents ourselves | Yes | Yes (in GCP) |
+  | Security features | OIDC `id_tokens` for keyless cloud login, protected branches/tags/variables | Depends on plugins; credentials store on our own server | OIDC tokens, environments with protection rules | Native GCP IAM, no extra federation needed |
+  | Cost on free tiers | 400 compute minutes/month on Free | Software free; a VM to host it costs money and time | Free minutes for public repos | Free daily build minutes, then paid; billing account needed |
+  | Learning curve | One YAML file in the repository | Highest (controller, plugins, Groovy pipelines) | One YAML file per workflow | YAML, but GCP-only concepts |
+  | Fit for the course | Covers version control, CI and CD in one product, as the task asks | Classic reference for the comparison, but most effort goes into operating Jenkins | Strong alternative, needs a second platform | Ties the whole pipeline to one cloud |
+- **Decision:** GitLab CI on GitLab.com with the hosted shared runners. The project already lives there, so the merge request, its checks and the pipeline are one system, and OIDC tokens allow keyless access to Google Cloud later (SPEC-02 §7).
+- **Consequences:** The pipeline is bound to GitLab's YAML syntax and to the Free-tier limits (DR-029). Jenkins and GitHub Actions remain the main points of comparison in the report.
+
+## DR-029 — GitLab Free tier constraints and compute-minute budget
+
+- **Date:** 2026-10-28 · **Milestone:** M7 · **Status:** Accepted
+- **Context:** The project is on the GitLab.com **Free** tier (confirmed by the owner). Free has no protected environments with approval rules and no DORA metrics dashboard. On 2026-10-28 the GitLab pricing page listed **400 compute minutes per month** for Free; the documentation lists a cost factor of **1** for the default small Linux runner, so one minute of job time uses one compute minute.
+- **Decision:**
+  - The production gate will be a `when: manual` job that only exists in pipelines of the protected `main` branch (M10); DORA-style metrics are calculated by hand in `docs/PIPELINE_EVIDENCE.md`.
+  - Budget measures: all `verify` jobs are `interruptible`, jobs that install Python packages share a pip cache keyed on `requirements*.txt`, branch pushes with an open MR do not get a second pipeline, and branches without an MR only run the `verify` stage. Auto-cancel of redundant pipelines is GitLab's default.
+  - Targets of SPEC-02 §3.2: MR pipeline ≤ 8 minutes, `main` pipeline up to the staging smoke test ≤ 12 minutes.
+- **Consequences:** M7 used about 1,047 s (≈ 17.5 minutes) of job time for nine pipelines, i.e. about 2 minutes per pipeline. If the project gets a higher tier (e.g. GitLab for Education), a protected `production` environment with a required approval should be added as a new decision record.
+
+## DR-030 — Pipeline triggers, gitleaks scan scope and merge settings
+
+- **Date:** 2026-10-28 · **Milestone:** M7 · **Status:** Accepted
+- **Context:** SPEC-02 §5.1 defines which events start a pipeline, §4.2 lists the project settings and asks to record the merge method. The first negative tests showed that gitleaks' default mode scans more than the commit under test.
+- **Decision:**
+  - `workflow:rules`: MR pipelines; no branch pipeline while the branch has an open MR (`$CI_OPEN_MERGE_REQUESTS`); `main` pipelines; other branches get a branch pipeline. Tag pipelines are **not** enabled yet, because the only tag job (`release:retag`) arrives in M9 and the `verify` jobs do not run on tags; a tag pipeline without jobs would only produce an error.
+  - `security:secrets` clones the full history (`GIT_DEPTH: 0`) and runs `gitleaks git --log-opts="HEAD"`, i.e. it scans every commit reachable from the commit under test. Without `--log-opts`, gitleaks uses `git log --all`, and in the first run the clean throwaway branches failed because the runner had fetched the branch with the planted fake token (pipelines 3001179511 and 3001179519). A secret on one branch must not block unrelated branches; once merged it is reachable from `main` and is found there.
+  - `lint:python` installs ruff with the version taken from `requirements-dev.txt`, so local and CI lint use the same pin.
+  - Merge method: **merge commit with semi-linear history** (MRs must be up to date with `main`, and every merge is visible as a merge commit linked to its MR). Squash: *encourage*. Delete source branch: on by default. Merge checks: pipelines must succeed, all threads resolved. `main`: allowed to merge = Maintainers, allowed to push = no one. Tags `v*`: create = Maintainers. GitLab Container Registry: disabled. Applied by the owner on 2026-10-28.
+- **Consequences:** Every change reaches `main` only through a green MR pipeline; this also applies to documentation changes. Releases tagged before M9 do not start a pipeline.
+
+## DR-031 — CI tool versions
+
+- **Date:** 2026-10-28 · **Milestone:** M7 (updated in later milestones) · **Status:** Accepted
+- **Context:** SPEC-02 §0.6 requires exact versions for every CI image and tool, the latest stable at implementation time, listed in one record.
+- **Decision:** Versions checked on 2026-10-28 (Docker Hub tags, PyPI):
+  | Used by | Image / tool | Version |
+  |---|---|---|
+  | `lint:python`, `check:version`, `test:pytest`, `security:dependencies` | `python` | `3.12.16-slim` (the spec's `python:3.12-slim`, pinned to the patch release) |
+  | `lint:python` | ruff | `0.17.3` (from `requirements-dev.txt`) |
+  | `test:pytest` | pytest / pytest-cov | `9.2.0` / `7.1.0` (from `requirements-dev.txt`) |
+  | `lint:dockerfile` | `hadolint/hadolint` | `v2.15.1-debian` (Debian variant, because the job needs a shell) |
+  | `lint:shell` | `koalaman/shellcheck-alpine` | `v0.11.0` |
+  | `security:dependencies` | pip-audit | `2.10.1` |
+  | `security:secrets` | `zricethezav/gitleaks` | `v8.30.1` |
+- **Consequences:** Images are pinned by tag, not digest, like the application base image (DR-026). Updates are a deliberate change in an MR; this table is updated whenever a version changes or a job is added (M8–M10).

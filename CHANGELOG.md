@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- GitLab CI pipeline with quality and security gates (CI-04, CI-05): `verify` stage with ruff lint and format check, hadolint, shellcheck, VERSION/CHANGELOG check, pytest with JUnit and Cobertura reports and the 85 % coverage threshold, pip-audit on runtime dependencies and gitleaks secret scan; merge-request, `main` and branch pipelines without duplicates (SPEC-02 M7).
+- `VERSION` file (single source of the application version) and `ci/check_version.sh`.
+
 ## [1.0.0] - 2026-10-28
 
 First release, implementing SPEC-01 v2.1 (milestones M1–M6).
