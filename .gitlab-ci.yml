@@ -116,4 +116,6 @@ security:secrets:
   script:
     - gitleaks version
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
-    - gitleaks git --redact --verbose --no-banner .
+    # Whole history of the commit under test only. The default (git log --all)
+    # would also scan other branches the runner fetched (DR-030).
+    - gitleaks git --log-opts="HEAD" --redact --verbose --no-banner .
