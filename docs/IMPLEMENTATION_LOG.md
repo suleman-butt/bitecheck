@@ -131,7 +131,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Verification (Docker Desktop 29.8.2, containerd image store)
 - **AC-C.1** `docker build --build-arg APP_VERSION=1.0.0 --build-arg GIT_COMMIT_SHA=abc1234 --build-arg BUILD_TIME=… -t bitecheck:local .` succeeded (first build about 29 s).
-- **AC-C.2** `docker run -p 8090:8080 bitecheck:local` (host port 8090 because 8080 was busy): `/health/ready` → 200 `{"status":"ready"}`; `/version` → `1.0.0`, `abc1234`; `GET /` → 200 `text/html`.
+- **AC-C.2** `docker run -p 8090:8080 bitecheck:local` (host port 8090 chosen to avoid clashing with other local servers; 8080 was later confirmed free and works the same): `/health/ready` → 200 `{"status":"ready"}`; `/version` → `1.0.0`, `abc1234`; `GET /` → 200 `text/html`.
 - **AC-C.3** `docker run --rm bitecheck:local id -u` → `10001`.
 - **AC-C.4** `docker run --read-only --tmpfs /tmp -p 8091:8080 bitecheck:local`: page, `/api/v1/allergens`, vendored JS and a live product lookup (production Open Food Facts) all returned 200.
 - **Startup:** about 2.0 s from container start to "Application startup complete" (§10.4: under 5 s).
