@@ -1,5 +1,10 @@
 data "google_project" "this" {
   project_id = var.project_id
+
+  # Reading the project needs the Cloud Resource Manager API, which this module
+  # enables itself. On a fresh project the read is deferred until after the APIs
+  # are enabled; afterwards it happens at plan time as usual.
+  depends_on = [google_project_service.this]
 }
 
 locals {
