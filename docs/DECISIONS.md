@@ -256,8 +256,16 @@ Status is `Accepted` unless marked otherwise.
   | `image:verify` | `docker` (job image `-cli`, service `-dind`) | `29.9.2` (added 2026-11-07) |
   | `image:verify` | Trivy (release binary, SHA-256 checked) | `0.76.1` (added 2026-11-07) |
   | `image:verify` | Alpine packages bash / curl / jq | `~5.3` / `~8.23` / `~1.8` (added 2026-11-07) |
+  | `lint:k8s` | `alpine` (+ package bash `~5.3`) | `3.24.3` (added 2026-11-07, K1) |
+  | `lint:k8s`, later `deploy:*` | kustomize (release binary, SHA-256 checked) | `v5.8.3` (added 2026-11-07, K1) |
+  | `lint:k8s` | kubeconform (release binary, SHA-256 checked) | `v0.8.0` (added 2026-11-07, K1) |
+  | `lint:k8s` | yq, mikefarah (release binary, SHA-256 checked) | `v4.54.1` (added 2026-11-07, K1) |
+  | `lint:k8s` | Kubernetes schema version | `1.36.4` (default of the GKE Regular channel, 2026-10-26) |
+  | `lint:k8s` | Schemas: `yannh/kubernetes-json-schema` / `datreeio/CRDs-catalog` | commits `10236197` / `c86448cb` (2026-11-05) |
 - **Consequences:** Images are pinned by tag, not digest, like the application base image (DR-026). Updates are a deliberate change in an MR; this table is updated whenever a version changes or a job is added (M8–M10).
 - **Update 2026-11-07 (M8):** Docker 29.9.3 and Trivy 0.76.2 were the newest releases, but each had been public for only one or two days. The previous releases (Docker 29.9.2 from 2026-10-22, Trivy 0.76.1 from 2026-10-21) were chosen, so that a release is adopted only after it has been public for about two weeks — a precaution against compromised or broken releases of build and security tools. The Trivy binary is verified against the SHA-256 from the release's checksums file. The Alpine packages cannot be pinned to exact versions, because Alpine removes superseded package builds from its repositories and the job would break on every security rebuild; they are pinned to major.minor (`~`) within the Alpine release of the pinned Docker image (3.24).
+
+- **Update 2026-11-07 (K1, SPEC-03):** Same two-week rule: Alpine 3.24.4 and yq 4.54.2 were one and two days old, so 3.24.3 (2026-10-23) and 4.54.1 (2026-09-29) were chosen. kustomize 5.8.3 (2026-10-08) and kubeconform 0.8.0 (2026-06-04) were the newest releases. The GKE release channel is Regular (SPEC-03 §3); the cluster does not exist yet, so the schema version is the channel's default for new clusters from the GKE release notes. Re-check it against the real cluster version in K2. The schema repositories are pinned to commits, so a change upstream cannot change the result of the job.
 
 ## DR-032 — Image build method: Docker-in-Docker
 
@@ -304,3 +312,90 @@ Status is `Accepted` unless marked otherwise.
   - bash, curl and jq are installed from Alpine in the job (`before_script`), pinned to major.minor (DR-031).
   - The image size is the sum of the uncompressed layer sizes from `docker history` (DR-024); the limit is 200,000,000 bytes.
 - **Consequences:** The script also works locally against Docker Desktop (set `SMOKE_HOST_PORT` if 8080 is taken). In CI the size is 139.8 MB, compared with 156.5 MB measured in M5 on Docker Desktop with the containerd image store; the difference comes from how the two storage back-ends report layer sizes and from a newer base image, not from a change in what the image contains.
+
+## DR-036 — Kustomize instead of Helm for two environments
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** BiteCheck runs in two environments (staging, production) that differ only in namespace, a few configuration values, Spot Pods, one Secret and the ingress host (SPEC-03 §6.2). The manifests need one source with small per-environment differences.
+- **Options compared:**
+  | Criterion | Kustomize (base + overlays) | Helm chart |
+  |---|---|---|
+  | What is in Git | Plain, valid Kubernetes YAML; overlays are patches | Go templates plus `values-<env>.yaml` |
+  | Extra tooling | Built into `kubectl` (`kubectl apply -k`); one standalone binary for `kustomize edit set image` | Helm CLI; releases stored as Secrets in the cluster |
+  | Reviewing a change | The diff is the change to the manifests | The diff is in templates or values; rendering is needed to see the effect |
+  | Packaging and reuse by others | Not designed for it | Its main strength (charts, repositories, versioned releases) |
+  | Setting the image digest in CI | `kustomize edit set image bitecheck=<repo>@sha256:…` | `--set image.digest=…` |
+- **Decision:** Kustomize, one base (`k8s/base/`) and two overlays (`k8s/overlays/staging`, `k8s/overlays/production`). The image in the base is the placeholder `bitecheck`; the pipeline replaces it with the digest in a temporary copy of the overlay. Every difference between the overlays is listed in SPEC-03 §6.2; any further difference needs a decision record.
+- **Consequences:** The manifests stay plain YAML and can be validated directly (DR-042). Reusing the setup in another project would mean copying it, not installing a chart. The `configMapGenerator` adds a content hash to the ConfigMap name, so a configuration change rolls the pods without a manual restart.
+
+## DR-037 — GKE Ingress instead of Gateway API
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** Each environment needs an HTTPS endpoint with a fixed IP and a Google-managed certificate (SPEC-03 §8). GKE offers the Ingress API (GKE Ingress controller) and the newer Gateway API (GKE Gateway controller).
+- **Options:** GKE Ingress with `ManagedCertificate`, `FrontendConfig` (HTTP→HTTPS redirect) and `BackendConfig` (health check); Gateway API with `Gateway`, `HTTPRoute`, `HealthCheckPolicy` and Certificate Manager.
+- **Decision:** GKE Ingress, as specified, because one host per environment needs no traffic splitting or cross-namespace routing, and `ManagedCertificate` is a namespaced Kubernetes object without a separate Certificate Manager setup. The class is set with the annotation `kubernetes.io/ingress.class: "gce"`: the Kubernetes field `spec.ingressClassName` replaces it in general, but GKE's documentation still uses the annotation for its controller. The `FrontendConfig` redirects with `MOVED_PERMANENTLY_DEFAULT` (301).
+- **Consequences:** Gateway API remains the option for canary releases (traffic splitting) and for a regional load balancer (SPEC-03 §8.4), both future work. API versions used: `networking.k8s.io/v1` Ingress, `networking.gke.io/v1` ManagedCertificate, `networking.gke.io/v1beta1` FrontendConfig, `cloud.google.com/v1` BackendConfig. Whether the cluster accepts them is checked in K3.
+
+## DR-038 — Rolling update parameters and graceful shutdown
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** A release must not drop requests (SPEC-03 §1.2), and a failed release must be reported to the pipeline before its own timeout (`rollout status --timeout=180s`, SPEC-02 §10.3).
+- **Decision:**
+  - `RollingUpdate` with `maxSurge: 1`, `maxUnavailable: 0`: a new pod is added and must be ready before an old one is removed, so capacity never drops below two pods.
+  - `minReadySeconds: 5`: a pod must stay ready for 5 s before it counts as available.
+  - `progressDeadlineSeconds: 150`: the Deployment reports `ProgressDeadlineExceeded` 30 s before `deploy.sh` gives up, so the job log shows the Kubernetes reason.
+  - `revisionHistoryLimit: 5`, enough for `rollout undo` and the report.
+  - Shutdown order: Kubernetes removes the pod from the endpoints and runs the `preStop` hook `sleep 5` (time for the load balancer to deregister the pod from the NEG). Then Uvicorn gets `SIGTERM`, readiness switches to 503 (DR-008) and in-flight requests finish within 10 s (`--timeout-graceful-shutdown 10`). `terminationGracePeriodSeconds: 30` leaves margin above these 15 s. `sleep` exists in the image (coreutils of `python:3.12-slim`).
+  - `topologySpreadConstraints` on `topology.kubernetes.io/zone` with `whenUnsatisfiable: ScheduleAnyway` (optional in SPEC-03 §5): the two replicas tend to land in different zones of the regional cluster, but scheduling is never blocked.
+- **Consequences:** A release needs room for a third pod for a short time (Autopilot provisions it). On Spot Pods (staging, DR-041) a pre-emption gives at most 15 s, which is exactly preStop plus Uvicorn's shutdown time and is not guaranteed. This is acceptable for staging. Zero-downtime is proven with a `curl` loop in M10 (AC-K-09.2).
+
+## DR-039 — Probe design
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** Kubernetes (readiness, liveness) and the Google load balancer (its own health check) both decide whether a pod gets traffic.
+- **Decision:**
+  - Readiness: `GET /health/ready` every 5 s, timeout 2 s, 3 failures. It never depends on Open Food Facts (DR-002), so an upstream outage does not take all pods out of service.
+  - Liveness: `GET /health/live`, first check after 10 s, every 10 s, 3 failures. It only restarts a hung process.
+  - No startup probe: the app is ready in under 5 s (SPEC-01 §10.4), well inside the liveness delay.
+  - `BackendConfig` makes the load balancer check `/health/ready` on port 8080 every 5 s instead of its default `/`, and sets connection draining to 10 s. Kubernetes and the load balancer then agree on which pods are healthy.
+  - Probes use the named port `http`. The `BackendConfig` needs the number (8080), because it is not a pod spec.
+- **Consequences:** During shutdown, readiness 503 and the preStop pause (DR-038) remove a pod from both Kubernetes endpoints and the load balancer before it stops. Health requests are logged at DEBUG only (AC-07.5), so frequent probes do not flood the logs.
+
+## DR-040 — Fixed replicas, no autoscaling
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** SPEC-03 §5.4 excludes HorizontalPodAutoscaler and VerticalPodAutoscaler.
+- **Decision:** Two replicas in both environments, set in the base. No HPA or VPA.
+- **Consequences:** The per-pod outbound limit of 6 requests per minute (SPEC-01 §8.4) was sized so that two pods stay below Open Food Facts' limit of 15 per minute and IP. More replicas could exceed it, and the load is tiny. Autoscaling needs a shared cache and a shared rate limiter first (future work). The `PodDisruptionBudget` (`minAvailable: 1`) keeps at least one pod running during node upgrades.
+
+## DR-041 — Spot Pods for staging
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** Staging runs all the time but only serves tests and demos. Spot Pods on Autopilot cost much less than regular pods but can be pre-empted at any time.
+- **Decision:** The staging overlay patches the Deployment with `nodeSelector: cloud.google.com/gke-spot: "true"`. No toleration in the manifest: GKE's documentation (checked 2026-11-07) says Autopilot adds the matching toleration to workloads that select Spot Pods. Production runs on regular pods.
+- **Consequences:** A pre-emption is itself a small resilience demo: the Deployment recreates the pod and the PDB keeps the other one serving (pre-emption is not a voluntary disruption, so the PDB does not prevent it). Risk: a pre-emption during a demo makes a rollout slower, or briefly leaves one replica. Staging and production differ in scheduling, so a scheduling problem in production would not show up in staging first.
+
+## DR-042 — Validation of the Kubernetes manifests in the pipeline
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** SPEC-03 §11 adds a `lint:k8s` job to the `verify` stage: render both overlays, validate them strictly, and fail if a Deployment loses its security settings or readiness probe. GKE's custom resources (`ManagedCertificate`, `BackendConfig`, `FrontendConfig`) have no schema in the standard Kubernetes set.
+- **Decision:**
+  - `ci/validate_k8s.sh` renders both overlays with the standalone `kustomize build` (the same binary the deploy job will use), lists the rendered objects and checks them with `kubeconform -strict -summary` against Kubernetes 1.36.4 (DR-031). It also validates `k8s/cluster/namespaces.yaml`.
+  - **GKE CRDs are validated, not skipped:** a second schema location points to the community `datreeio/CRDs-catalog`, pinned to a commit. The standard schemas (`yannh/kubernetes-json-schema`) are pinned to a commit too, instead of kubeconform's default `master` branch.
+  - A yq check fails on every Deployment container without `readOnlyRootFilesystem: true`, without `runAsNonRoot: true` (container or pod level) or without a readiness probe, and if no Deployment is rendered at all.
+  - All problems are reported before the job fails. The job runs on `alpine:3.24.3` with SHA-256-verified release binaries and has no cloud credentials.
+  - `image:verify` now also needs `lint:k8s`, so no `build` job starts when any `verify` job fails (AC-CI-03.2). SPEC-03 requires the same for `image:publish` and `deploy:*` (M9, M10).
+- **Consequences:** The schemas are downloaded from GitHub at run time; if GitHub is unavailable the job fails instead of passing silently. Tested locally (Windows, same tool versions) with six negative cases: missing readiness probe, `readOnlyRootFilesystem: false`, missing `runAsNonRoot`, an unknown field in the Deployment (strict mode), an unknown field in the `BackendConfig` (CRD schema) and a broken `kustomization.yaml`. Each one failed the script.
+
+## DR-043 — Smaller K1 choices
+
+- **Date:** 2026-11-07 · **Milestone:** K1 · **Status:** Accepted
+- **Context:** SPEC-03 leaves some details open.
+- **Decision:**
+  - **Labels:** all objects carry `app.kubernetes.io/name: bitecheck` and `app.kubernetes.io/part-of: bitecheck` (Kustomize `labels` without selectors). The Deployment and its pods also carry `app.kubernetes.io/component: web`. Selectors use `name` and `component` only, so adding a label later never changes the immutable Deployment selector.
+  - **ServiceAccount:** `automountServiceAccountToken: false` on the ServiceAccount and on the pod spec.
+  - **`OFF_CONTACT_EMAIL`:** the overlays contain the placeholder `contact@example.com` until the owner decides on the real contact address. That must happen before K2 (SPEC-03 Appendix A). Nothing is deployed in K1.
+  - **Pod Security Admission:** `enforce-version: latest` as in SPEC-03 §13. kubeconform does not check label values, so whether to pin it to the cluster's minor version is decided in K2 against the real cluster.
+  - **Image placeholder:** the base `images:` entry only names `bitecheck`. It renders unchanged until the pipeline sets `newName` and `digest` (AC-K-09.1).
+  - **`.dockerignore`:** `k8s/` is excluded from the build context, like `ci/`.
+- **Consequences:** The contact address and the PSA version pin are open points for K2.

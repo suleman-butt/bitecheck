@@ -1,0 +1,7 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: bitecheck
+spec:
+  domains:
+    - bitecheck-staging.sulemanb.com

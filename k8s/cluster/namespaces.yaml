@@ -1,0 +1,25 @@
+# Cluster-scoped, applied once by the owner with infra/cluster/bootstrap_namespaces.sh
+# (K2), not by the CI deployer. Pod Security Admission enforces `restricted`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bitecheck-staging
+  labels:
+    app.kubernetes.io/part-of: bitecheck
+    environment: staging
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bitecheck-production
+  labels:
+    app.kubernetes.io/part-of: bitecheck
+    environment: production
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

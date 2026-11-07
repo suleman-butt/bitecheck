@@ -178,6 +178,7 @@ Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`
 | `verify` | `test:pytest` | test command above; test report and coverage shown on the merge request; fails below 85 % |
 | `verify` | `security:dependencies` | `pip-audit -r requirements.txt` (fails on known vulnerabilities) |
 | `verify` | `security:secrets` | `gitleaks` over the full history of the commit (fails on findings) |
+| `verify` | `lint:k8s` | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
 | `build` | `image:verify` (merge requests) | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
 
 Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `image:verify` starts only after every `verify` job has passed. `VERSION` is the single source of the application version.
@@ -203,6 +204,42 @@ GitLab project settings:
 | GitLab container registry | Disabled |
 
 Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md).
+
+## Kubernetes deployment
+
+BiteCheck will run on GKE Autopilot in `europe-west3`, in two namespaces. The manifests are ready; the cluster, HTTPS and the pipeline deployment follow.
+
+| Environment | Namespace | URL | Replicas |
+|---|---|---|---|
+| Staging | `bitecheck-staging` | `https://bitecheck-staging.sulemanb.com` | 2 (Spot Pods) |
+| Production | `bitecheck-production` | `https://bitecheck.sulemanb.com` | 2 |
+
+```
+k8s/
+├── cluster/namespaces.yaml   # namespaces with Pod Security Admission "restricted" (applied once by the owner)
+├── base/                     # Deployment, Service, ServiceAccount, BackendConfig, PodDisruptionBudget
+└── overlays/
+    ├── staging/              # ConfigMap, Spot Pods, OFF staging credentials (Secret), Ingress, certificate
+    └── production/           # ConfigMap, Ingress, certificate
+```
+
+- **Releases** are rolling updates: one extra pod is started and must be ready before an old one stops (`maxSurge: 1`, `maxUnavailable: 0`). On shutdown, a 5 s `preStop` pause lets the load balancer stop sending traffic, then Uvicorn finishes in-flight requests.
+- **Security:** pods run as UID 10001 with a read-only root filesystem, no privilege escalation, all capabilities dropped and no Kubernetes API token.
+- **Images** are referenced by digest. The pipeline sets the digest in a temporary copy of the overlay:
+
+```bash
+kustomize edit set image bitecheck=europe-west3-docker.pkg.dev/<project>/bitecheck/bitecheck@sha256:<digest>
+```
+
+Render and validate the manifests locally (needs `kustomize`, `kubeconform` and `yq` on `PATH`):
+
+```bash
+kustomize build k8s/overlays/staging
+```
+
+```bash
+ci/validate_k8s.sh
+```
 
 ---
 

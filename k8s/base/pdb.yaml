@@ -1,0 +1,11 @@
+# Node upgrades and maintenance never take both replicas at once.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bitecheck
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bitecheck
+      app.kubernetes.io/component: web

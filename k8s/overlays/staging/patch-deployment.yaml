@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bitecheck
+spec:
+  template:
+    spec:
+      # Spot Pods; Autopilot adds the matching toleration itself.
+      nodeSelector:
+        cloud.google.com/gke-spot: "true"
+      containers:
+        - name: bitecheck
+          envFrom:
+            - configMapRef:
+                name: bitecheck-config
+            # Created by hand, never committed (infra/cluster/bootstrap_namespaces.sh).
+            - secretRef:
+                name: bitecheck-off-auth
