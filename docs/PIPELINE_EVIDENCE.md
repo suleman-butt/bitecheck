@@ -30,6 +30,9 @@ Newest at the bottom.
 | 2026-11-07 | 3040198570 | branch | `8c21d6f` | passed | 37 s | — | — | SPEC-03 K1 (`feat/k8s-manifests`): 8 `verify` jobs incl. the new `lint:k8s` (job 17832880711, 21 s) |
 | 2026-11-07 | 3040203049 | branch (throwaway) | `c36e37d` | failed | 47 s | `lint:k8s` | — | AC-K-11.2: readiness probe removed; all other jobs passed |
 | 2026-11-07 | 3040214198 | main | `676e33d` | passed | 37 s | — | — | Merge of MR !3 (container image check); 7 `verify` jobs, `image:verify` runs only in MRs |
+| 2026-11-07 | 3040222788 | branch | `e48b6d0` | passed | 38 s | — | — | K1 branch after merging `main` (M8) into it; the MR was not open yet |
+| 2026-11-07 | 3040224490 | MR !7 | `e48b6d0` | passed | 97 s | — | — | K1 MR: 8 `verify` jobs incl. `lint:k8s` (17833024607), `image:verify` (17833024608, 66 s) |
+| 2026-11-07 | 3040227544 | main | `ab6587b` | passed | 32 s | — | — | Merge of MR !7 (K1); 8 `verify` jobs green, `lint:k8s` 17833040189 |
 | 2026-11-07 | 3040240061 | MR !8 | `e648390` | passed | 102 s | — | — | Terraform `foundation` + `lint:terraform` (job 17833109157, 28 s): valid, tflint clean, Trivy 0 misconfigurations |
 | 2026-11-07 | 3040242794 | branch (throwaway) | `bbb1990` | failed | 41 s | `lint:terraform` | — | AC-T-09.2: publicly readable bucket → Trivy `GCP-0001 (HIGH)` |
 | 2026-11-07 | 3040242799 | branch (throwaway) | `d1f1944` | failed | 40 s | `lint:terraform` | — | AC-T-09.2: misformatted `versions.tf` → `terraform fmt -check` exit 3 |
@@ -43,6 +46,8 @@ Newest at the bottom.
 | 2026-11-07 | 3040320949 | MR !9 | `8b2499a` | passed | 111 s | — | — | Login helper fails on its own |
 | 2026-11-07 | 3040320963 | branch (throwaway) | `43c4c71` | failed | 36 s | `wif:unprotected-probe` | — | AC-CI-07.3: `rejected by the attribute condition`, job failed |
 | 2026-11-07 | 3040325352 | main | `30d10a6` | passed | 128 s | — | — (pushed to Artifact Registry) | Merge of MR !9; `image:publish` (job 17833594489, 100 s) pushed `bitecheck:30d10a69` = `sha256:865ddea0…12ab` |
+| 2026-11-07 | 3040343232 | MR !10 | `8cfc25a` | passed | 251 s | — | — | M9 documentation; image tag = git tag (`v1.1.0` format) |
+| 2026-11-07 | 3040349243 | main | `47074e5` | passed | 259 s | — | — (pushed to Artifact Registry) | Merge of MR !10; `image:publish` (job 17833712306, 102 s) pushed `bitecheck:47074e50` |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -70,7 +75,7 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-08.3 | `reports/trivy-report.json` is attached to every `image:verify` job that reached the scan, also when the gate failed: 17832434002 (failed), 17832449961 (passed), 17832472544 (failed). Job 17832836400 has no report because the smoke test failed before the scan (steps run in the order of SPEC-02 §8.1) | Passed |
 | AC-CI-08.4 | Pipeline 3040126171, job `image:verify` 17832472544 failed at the Trivy gate: `python:3.12.0-slim` (Debian 12.2) → `Total: 94 (HIGH: 81, CRITICAL: 13)` fixable in OS packages, 3 HIGH in Python packages; nothing pushed (no push step in MRs) | Passed |
 | AC-K-09.1 | Local, 2026-11-07: `kustomize edit set image bitecheck=<repo>@sha256:…` in a temporary copy of each overlay; `diff` of the render before and after shows only the Deployment's `image` line changed (staging and production) | Passed |
-| AC-K-11.1 | Branch pipeline 3040198570, job `lint:k8s` 17832880711 passed (both overlays valid, security and probe checks passed). On `main`: after the merge | Passed on the branch; `main` pending |
+| AC-K-11.1 | `main` pipeline 3040227544 (merge of MR !7, `ab6587b`), job `lint:k8s` 17833040189 passed. Before: branch pipeline 3040198570 (job 17832880711) and MR pipeline 3040224490 (job 17833024607) | Passed |
 | AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
 | AC-CI-08.5 *(manual)* | `gcloud artifacts docker images list … --include-tags` → one image `sha256:865ddea0…12ab` with tag `30d10a69` (2026-11-07 17:03). `gcloud artifacts docker tags delete …:30d10a69` → `FAILED_PRECONDITION: cannot delete tag 30d10a69. The repository has enabled tag immutability`; tag unchanged | Passed |
 | AC-CI-09.1 | Needs a release tag on a commit with a published image; first with `v1.1.0` in demo D1 (DR-056) | Pending (M11) |
