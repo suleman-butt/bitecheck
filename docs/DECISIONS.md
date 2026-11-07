@@ -266,11 +266,14 @@ Status is `Accepted` unless marked otherwise.
   | `lint:terraform`, local runs | Provider `hashicorp/google` (exact pin, `.terraform.lock.hcl` committed) | `8.8.1` (added 2026-11-07, T1) |
   | `lint:terraform` | tflint (release binary, SHA-256 checked) / ruleset `tflint-ruleset-google` | `0.65.0` / `0.41.0` (added 2026-11-07, T1) |
   | `lint:terraform` | Trivy (`trivy config`), same binary as `image:verify` | `0.76.1` (added 2026-11-07, T1) |
+  | `image:publish`, `release:retag` | `google/cloud-sdk` (`-alpine`, Alpine 3.23) | `590.0.1` (added 2026-11-07, M9) |
+  | `image:publish` | Alpine packages docker-cli / jq | `~29.5` / `~1.8` (added 2026-11-07, M9) |
 - **Consequences:** Images are pinned by tag, not digest, like the application base image (DR-026). Updates are a deliberate change in an MR; this table is updated whenever a version changes or a job is added (M8–M10).
 - **Update 2026-11-07 (M8):** Docker 29.9.3 and Trivy 0.76.2 were the newest releases, but each had been public for only one or two days. The previous releases (Docker 29.9.2 from 2026-10-22, Trivy 0.76.1 from 2026-10-21) were chosen, so that a release is adopted only after it has been public for about two weeks — a precaution against compromised or broken releases of build and security tools. The Trivy binary is verified against the SHA-256 from the release's checksums file. The Alpine packages cannot be pinned to exact versions, because Alpine removes superseded package builds from its repositories and the job would break on every security rebuild; they are pinned to major.minor (`~`) within the Alpine release of the pinned Docker image (3.24).
 
 - **Update 2026-11-07 (K1, SPEC-03):** Same two-week rule: Alpine 3.24.4 and yq 4.54.2 were one and two days old, so 3.24.3 (2026-10-23) and 4.54.1 (2026-09-29) were chosen. kustomize 5.8.3 (2026-10-08) and kubeconform 0.8.0 (2026-06-04) were the newest releases. The GKE release channel is Regular (SPEC-03 §3); the cluster does not exist yet, so the schema version is the channel's default for new clusters from the GKE release notes. Re-check it against the real cluster version in K2. The schema repositories are pinned to commits, so a change upstream cannot change the result of the job.
 - **Update 2026-11-07 (T1, SPEC-04):** Same two-week rule. Terraform 1.17.1 (10 days old) and 1.17.0 (a new minor line) were skipped for 1.16.7 (2026-10-22, latest patch of the mature 1.16 line); provider `google` 8.9.0 and 8.10.0 were younger than two weeks, so 8.8.1 (2026-10-23). tflint 0.65.0 (2026-10-22). The Google ruleset 0.41.0 (2026-10-25) was 13 days old and taken as close enough, because 0.40.0 predates the tflint release. The lock file contains hashes for `linux_amd64` (CI), `windows_amd64` and `darwin_arm64`.
+- **Update 2026-11-07 (M9):** `google/cloud-sdk` 592.0.0 (2026-11-03) and 591.0.0 (2026-10-27) were younger than two weeks, so 590.0.1 (2026-10-23). Its Alpine 3.23 provides docker-cli 29.5.2; the CLI talks to the 29.9.2 Docker-in-Docker daemon without problems.
 
 ## DR-032 — Image build method: Docker-in-Docker
 
@@ -516,3 +519,27 @@ Status is `Accepted` unless marked otherwise.
   - **GitLab CI/CD variables:** pasted by hand from `terraform output` (six non-secret values, Protected).
   - The **budget** is in Terraform (DR-051).
 - **Consequences:** Teardown after the assessment: `terraform destroy` in `platform`, then in `foundation`, remove the two DNS records, and shut down the project (which also removes the state bucket).
+
+## DR-055 — Publishing details: keyless login in the job, digest in `build.env`
+
+- **Date:** 2026-11-07 · **Milestone:** M9 · **Status:** Accepted
+- **Context:** SPEC-02 §7.2 and §8.1 describe the login and push, and ask to record how Docker authenticates to Artifact Registry.
+- **Decision:**
+  - **Job image:** `image:publish` and `release:retag` use `google/cloud-sdk:590.0.1-alpine` (gcloud, bash, curl); `image:publish` adds the Alpine `docker-cli` package and runs the same Docker-in-Docker service and `ci/build_and_test_image.sh` as `image:verify`, so MR and `main` builds are checked identically.
+  - **Login** (`ci/gcp_auth.sh`, sourced by the scripts): the GitLab `id_tokens` value (audience `https://gitlab.com`) is written to a file in a private temporary directory; `gcloud iam workload-identity-pools create-cred-config` builds the external-account configuration for the service account; `gcloud auth login --cred-file` stores it; `gcloud auth print-access-token` performs the actual token exchange and stops the login if Google refuses. `CLOUDSDK_CONFIG` and `DOCKER_CONFIG` point into that directory, which is deleted on exit. Tokens are never printed.
+  - **Docker login:** `gcloud auth print-access-token | docker login --username oauth2accesstoken --password-stdin`, not `gcloud auth configure-docker`. One explicit, short-lived login per job; no credential helper has to be on `PATH` for the Docker CLI, and the stored login disappears with the temporary directory.
+  - **Digest:** after the push, the digest is read from the registry (`gcloud artifacts docker images describe … image_summary.digest`), not parsed from the push output, and written as `IMAGE_DIGEST` and `IMAGE_REF=<repo>@sha256:…` to `build.env`, a `dotenv` report kept 90 days (deploy jobs and GitLab's "Re-deploy", SPEC-02 §10.5).
+  - **Fail on its own:** every step of `gcp_login` returns non-zero by itself. The first probe from an unprotected branch (pipeline 3040318592) showed why: Google rejected the token, but the helper continued because the caller had no `set -e`, and the job ended green. Fixed before the merge (pipeline 3040320963 then failed as intended).
+- **Consequences:** The publish log shows each step and no secret (AC-CI-07.4). The only `token=` text in job logs is the runner's own artifact-upload line, truncated by GitLab to 9 characters (`eyJraWQiO`, the encoded JWT header `{"kid":`).
+
+## DR-056 — Build once, deploy by digest
+
+- **Date:** 2026-11-07 · **Milestone:** M9 · **Status:** Accepted
+- **Context:** SPEC-02 §1.2 requires that staging and production run the same image. Options: rebuild per environment (different images, untested combinations), deploy by tag (a tag can point elsewhere later), or **build once and reference the digest**.
+- **Decision:**
+  - Each commit on `main` is built exactly once by `image:publish` and pushed with its short commit SHA as tag; tags are immutable (DR-048). Deployments (M10) will use `IMAGE_REF` with the digest from `build.env`, never a tag.
+  - A **retried** `image:publish` for the same commit finds the existing tag, writes `build.env` from that image's digest and does not build again. A rebuild would produce a different digest (new build time), and the immutable tag would reject it.
+  - **Releases:** `release:retag` (tag pipelines for `v*`, protected) checks that the git tag equals `v$(cat VERSION)`, looks up `<repo>:<short SHA>` and adds the **git tag itself** (e.g. `v1.1.0`) as image tag to that digest with `gcloud artifacts docker tags add`. SPEC-02 §8.4 names the bare version (`1.1.0`); the owner chose the `v` prefix so that image tag and git tag are identical, as in the owner's other projects. No rebuild; if the version tag already points to the same digest the job succeeds, to another digest it fails.
+  - Tag pipelines run only `release:retag`; the `verify` jobs are excluded there (SPEC-02 §5.2), because the commit was verified on `main` already.
+  - **AC-CI-09.1 is shown with the next release.** `v1.0.0` points to a commit from before the pipeline existed (no image, no `VERSION` file), and moving a published release tag would be wrong. The owner decided not to tag the current image (application version 1.0.0, but built from a later commit with CI and Dockerfile changes) by hand. The first real retag is `v1.1.0` in demo D1 (M11).
+- **Consequences:** The image that passed the checks is the image that runs. Immutability was proven once against the registry (`cannot delete tag 30d10a69. The repository has enabled tag immutability`, AC-CI-08.5).
