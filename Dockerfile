@@ -41,6 +41,12 @@ ENV APP_VERSION="${APP_VERSION}" \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:${PATH}"
 
+# Security updates Debian released after the base image was built; the CI image scan
+# fails on fixable HIGH/CRITICAL vulnerabilities (DR-034).
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade --yes --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # NFR-C2: fixed non-root UID/GID so Kubernetes runAsUser/fsGroup can match.
 RUN groupadd --system --gid 10001 bitecheck \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin bitecheck

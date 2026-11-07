@@ -19,8 +19,16 @@ Newest at the bottom.
 | 2026-10-28 | 3001185241 | branch (throwaway) | `61bd5af` | failed | 31 s | `security:dependencies` | — | AC-CI-05.2: `starlette==0.47.1` |
 | 2026-10-28 | 3001185274 | branch (throwaway) | `3635685` | failed | 30 s | `security:secrets` | — | AC-CI-05.3: fake `glpat-…` token |
 | 2026-10-28 | 3001195401 | main | `a978031` | passed | 27 s | — | — | Merge of MR !1; 7 jobs green, coverage 99.50 % |
+| 2026-10-28 | 3001208028 | main | `943402e` | passed | 28 s | — | — | Merge of MR !2 (documentation) |
+| 2026-11-07 | 3040119664 | MR !3 | `b4cff0b` | failed | 82 s | `image:verify` | — | First `image:verify`: build, size, smoke test passed; Trivy gate failed on 2 fixable HIGH in `zlib1g` (DR-034) |
+| 2026-11-07 | 3040122460 | MR !3 | `a9f6429` | passed | 112 s | — | — | Debian security updates in the image; 8 jobs green, 139.8 MB, 197 tests, 99.50 % |
+| 2026-11-07 | 3040125529 | MR !4 (throwaway) | `3fab94f` | failed | 34 s | `lint:dockerfile` | — | AC-CI-08.2 first attempt: hadolint DL3002 caught `USER root`; `image:verify` skipped |
+| 2026-11-07 | 3040125580 | MR !5 (throwaway) | `4a93a35` | canceled | 89 s | — | — | AC-CI-08.4 first push still contained the security-update step; auto-cancelled by the corrected push |
+| 2026-11-07 | 3040125624 | MR !6 (throwaway) | `9dc9370` | failed | 36 s | `lint:python` | — | AC-CI-03.2: ruff format check failed; `image:verify` skipped |
+| 2026-11-07 | 3040126171 | MR !5 (throwaway) | `500fe4c` | failed | 99 s | `image:verify` | — | AC-CI-08.4: `python:3.12.0-slim` (Debian 12.2); Trivy: 94 fixable HIGH/CRITICAL in OS packages + 3 in Python packages |
+| 2026-11-07 | 3040190597 | MR !4 (throwaway) | `fa29824` | failed | 97 s | `image:verify` | — | AC-CI-08.2: hadolint silenced inline; smoke test `FAIL process runs as UID 0, expected 10001` |
 
-Throwaway branches were never merged and were deleted from GitLab and locally on 2026-10-28.
+Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
 ## Table 2 — Acceptance evidence
 
@@ -29,14 +37,18 @@ Throwaway branches were never merged and were deleted from GitLab and locally on
 | AC-CI-01.1 *(manual)* | `git push origin ci/m7-quality-gate:main` → `remote: GitLab: You are not allowed to push code to protected branches on this project.` `! [remote rejected] … (pre-receive hook declined)` (2026-10-28). Screenshot: `ac-ci-01-1-push-rejected.png` (owner) | Passed |
 | AC-CI-01.2 *(manual)* | Demo D2 | Pending (after M8) |
 | AC-CI-02.1 | MR !1 opened → only pipeline 3001174992 (`merge_request_event`); a later push to the MR branch → only 3001185087, no `push` pipeline for `ci/m7-quality-gate` | Passed |
-| AC-CI-02.2 | Pipelines 3001174992 and 3001185087: no job declares `id_tokens` or uses Google Cloud credentials (only the `verify` stage exists) | Passed (re-check when `image:verify` is added) |
+| AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing | Passed (re-check when publishing is added) |
 | AC-CI-03.1 | Pipeline graph screenshot | Pending (needs all stages) |
-| AC-CI-03.2 | — | Pending: no `build` stage before M8 |
+| AC-CI-03.2 | Pipeline 3040125624 (MR !6): `lint:python` 17832469488 failed (ruff format), `image:verify` 17832469495 **skipped**. Also 3040125529: `lint:dockerfile` failed → `image:verify` skipped | Passed |
 | AC-CI-04.1 | Pipeline 3001174992: test report summary 197 tests / 197 passed, coverage 99.50 % (pipeline and job `test:pytest` 17555127817). MR widget screenshot: `ac-ci-04-1-mr-tests-coverage.png` (owner) | Passed (API); screenshot by owner |
 | AC-CI-04.2 | Pipeline 3001185221, job `test:pytest` 17555195665 failed: coverage 69.73 % (branch deleted `tests/api/` and `tests/unit/test_off_client.py`); all other jobs passed | Passed |
 | AC-CI-05.1 | `main` pipeline 3001195401: `lint:python` 17555265792, `lint:dockerfile` 17555265794, `lint:shell` 17555265796 passed | Passed |
 | AC-CI-05.2 | Pipeline 3001185241, job `security:dependencies` 17555195898 failed; `requirements.txt` pinned `starlette==0.47.1` (advisories fixed in 0.47.2–1.3.1, e.g. CVE-2025-54121); all other jobs passed | Passed |
 | AC-CI-05.3 | Pipeline 3001185274, job `security:secrets` 17555196222 failed on a planted, obviously fake GitLab token (`glpat-` + 20 random characters) in `fake_secret_for_ci_test.py`; all other jobs passed; branch deleted | Passed |
+| AC-CI-08.1 | Pipeline 3040122460, job `image:verify` 17832449961: log shows each check — `PASS GET /health/live -> 200`, `/health/ready -> 200`, `/version -> 200, version 1.0.0, commit_sha a9f6429…`, `/api/v1/allergens -> 200, 14 items`, `/ -> 200, contains id="scan-button"`, CSP header, `process runs as UID 10001` | Passed |
+| AC-CI-08.2 | Pipeline 3040190597, job `image:verify` 17832836400 failed: `FAIL process runs as UID 0, expected 10001` (branch set `USER root`, weakened the static test and silenced hadolint inline); container logs printed. First attempt 3040125529 was already stopped by hadolint DL3002 | Passed |
+| AC-CI-08.3 | `reports/trivy-report.json` is attached to every `image:verify` job that reached the scan, also when the gate failed: 17832434002 (failed), 17832449961 (passed), 17832472544 (failed). Job 17832836400 has no report because the smoke test failed before the scan (steps run in the order of SPEC-02 §8.1) | Passed |
+| AC-CI-08.4 | Pipeline 3040126171, job `image:verify` 17832472544 failed at the Trivy gate: `python:3.12.0-slim` (Debian 12.2) → `Total: 94 (HIGH: 81, CRITICAL: 13)` fixable in OS packages, 3 HIGH in Python packages; nothing pushed (no push step in MRs) | Passed |
 
 ## Table 3 — DORA-style metrics
 
@@ -58,7 +70,7 @@ Stored outside the repository by the project owner; file names only.
 | Screenshot | File name | Status |
 |---|---|---|
 | Direct push to `main` rejected (AC-CI-01.1) | `ac-ci-01-1-push-rejected.png` | Open |
-| Pipeline graph — MR | `pipeline-graph-mr.png` | Open (after M8) |
+| Pipeline graph — MR | `pipeline-graph-mr.png` | Open (possible now: pipeline 3040122460) |
 | Pipeline graph — main | `pipeline-graph-main.png` | Open (after M10) |
 | MR with test + coverage widget (MR !1) | `ac-ci-04-1-mr-tests-coverage.png` | Open |
 | Blocked MR (D2) | `d2-blocked-mr.png` | Open |

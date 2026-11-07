@@ -253,4 +253,54 @@ Status is `Accepted` unless marked otherwise.
   | `lint:shell` | `koalaman/shellcheck-alpine` | `v0.11.0` |
   | `security:dependencies` | pip-audit | `2.10.1` |
   | `security:secrets` | `zricethezav/gitleaks` | `v8.30.1` |
+  | `image:verify` | `docker` (job image `-cli`, service `-dind`) | `29.9.2` (added 2026-11-07) |
+  | `image:verify` | Trivy (release binary, SHA-256 checked) | `0.76.1` (added 2026-11-07) |
+  | `image:verify` | Alpine packages bash / curl / jq | `~5.3` / `~8.23` / `~1.8` (added 2026-11-07) |
 - **Consequences:** Images are pinned by tag, not digest, like the application base image (DR-026). Updates are a deliberate change in an MR; this table is updated whenever a version changes or a job is added (M8–M10).
+- **Update 2026-11-07 (M8):** Docker 29.9.3 and Trivy 0.76.2 were the newest releases, but each had been public for only one or two days. The previous releases (Docker 29.9.2 from 2026-10-22, Trivy 0.76.1 from 2026-10-21) were chosen, so that a release is adopted only after it has been public for about two weeks — a precaution against compromised or broken releases of build and security tools. The Trivy binary is verified against the SHA-256 from the release's checksums file. The Alpine packages cannot be pinned to exact versions, because Alpine removes superseded package builds from its repositories and the job would break on every security rebuild; they are pinned to major.minor (`~`) within the Alpine release of the pinned Docker image (3.24).
+
+## DR-032 — Image build method: Docker-in-Docker
+
+- **Date:** 2026-11-07 · **Milestone:** M8 · **Status:** Accepted
+- **Context:** The `build` stage must build the image, start it as a container for the smoke test and scan it, on GitLab.com's shared runners. SPEC-02 asks for a comparison with Kaniko and Buildah, including Kaniko's maintenance status.
+- **Options compared:**
+  | Criterion | Docker-in-Docker | Kaniko | Buildah |
+  |---|---|---|---|
+  | Privileged runner needed | Yes (available on GitLab.com shared runners) | No | Rootless possible, but needs user namespaces / `fuse-overlayfs` on the runner |
+  | Can *run* the built image (container smoke test) | Yes, same daemon | No, it only builds | Only with Podman added |
+  | Same tool as local development | Yes (`docker build` / `docker run`, Docker Desktop) | No | No |
+  | Maintenance (checked 2026-11-07) | Active (Docker Engine 29.9) | Google's repository `GoogleContainerTools/kaniko` is **archived** (read-only since 2025-06-03); only third-party forks continue | Active (containers project) |
+- **Decision:** Docker-in-Docker with TLS (`docker:29.9.2-cli` job image, `docker:29.9.2-dind` service). It is the only option that builds *and* runs the image in one job without extra tools, and it matches the local workflow.
+- **Consequences:** The job needs a privileged runner, which is acceptable on ephemeral GitLab.com runners but would need review on self-hosted runners. The published port of the test container is reached at the service host `docker`, not `localhost` (handled in `ci/container_smoke_test.sh`). There is no layer cache between jobs; the build takes about 20 s, so `--cache-from` is not used.
+
+## DR-033 — Vulnerability policy for the image scan
+
+- **Date:** 2026-11-07 · **Milestone:** M8 · **Status:** Accepted
+- **Context:** SPEC-02 §8.3 asks for a Trivy scan of the local image that fails on `HIGH`/`CRITICAL` vulnerabilities with a fix available, a full report as artifact, and an exception process.
+- **Decision:**
+  - The image is exported with `docker save` and scanned with `trivy image --input` (vulnerability scanner only; secrets are covered by gitleaks). Two scans of the same file: first a full JSON report with all severities (`reports/trivy-report.json`, kept 30 days, uploaded also when the job fails), then the gate with `--severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore --exit-code 1`, printed as a table in the log. The second scan reuses the database (`--skip-db-update`).
+  - Unfixed findings do not fail the build: the project cannot fix them except by changing the base image, and failing on them would block every release. They stay visible in the JSON report.
+  - The vulnerability database is cached between jobs (`TRIVY_CACHE_DIR`, cache key per Trivy version).
+  - `.trivyignore` starts empty. An entry is allowed only for a finding that does not affect BiteCheck, with a comment giving the CVE, the reason, a review date and a decision record.
+  - If the base image has a fixable finding, the fix is to apply the update in the image (DR-034), not to ignore it.
+- **Consequences:** The gate failed on its first real run because the base image lagged behind a Debian security update (DR-034) — the intended behaviour. The JSON report of the first green run (pipeline 3040122460) listed no fixable HIGH/CRITICAL finding and 47 HIGH findings without a fix in Debian packages; they are reviewed again whenever the base image changes.
+
+## DR-034 — Debian security updates are installed in the runtime image
+
+- **Date:** 2026-11-07 · **Milestone:** M8 · **Status:** Accepted
+- **Context:** The first `image:verify` run (pipeline 3040119664) failed the Trivy gate on two fixable HIGH vulnerabilities in `zlib1g` (CVE-2026-76844, CVE-2026-85091): Debian had published the fix (`1:1.3.dfsg+really1.3.1-1+deb13u1`), but the newest `python:3.12-slim` image (rebuilt 2026-11-05) did not contain it yet. Official images are rebuilt on their own schedule, so such gaps will recur.
+- **Options:** wait for a new base image (blocks all work for an unknown time); add the CVEs to `.trivyignore` (contradicts DR-033, a fix exists); pin the single package version (breaks as soon as Debian publishes the next revision); **upgrade all installed packages** in the runtime stage.
+- **Decision:** The runtime stage runs `apt-get update && apt-get upgrade --yes --no-install-recommends && rm -rf /var/lib/apt/lists/*` once, before the user is created. The builder stage is unchanged (it is not part of the final image). No new packages are installed.
+- **Consequences:** Every image build picks up the current Debian security updates; the run in pipeline 3040122460 upgraded one package (`zlib1g`) and the image grew by about 1.3 MB. Builds on different days can differ in their Debian package revisions — the same trade-off as the moving base-image tag (DR-026), and recorded by the image's `created` label. hadolint accepts the instruction.
+
+## DR-035 — Container smoke test details
+
+- **Date:** 2026-11-07 · **Milestone:** M8 · **Status:** Accepted
+- **Context:** SPEC-02 §8.2 lists the checks for the running container but leaves the tooling open. The Docker CLI image is Alpine-based and has neither bash, curl nor jq.
+- **Decision:**
+  - `ci/container_smoke_test.sh` runs the container with `--read-only --tmpfs /tmp -p 8080:8080`, derives the host from `DOCKER_HOST` (`docker` in CI, `localhost` otherwise) and waits up to 20 s for `/health/ready`, stopping early if the container exits.
+  - It runs *all* checks and reports each one as `PASS`/`FAIL`, then fails if any check failed, so a broken image shows every problem in one run; the container logs are printed on failure and the container is always removed.
+  - The UID is checked with `docker exec … id -u` on the running container (the user the app actually runs as), not with a second container.
+  - bash, curl and jq are installed from Alpine in the job (`before_script`), pinned to major.minor (DR-031).
+  - The image size is the sum of the uncompressed layer sizes from `docker history` (DR-024); the limit is 200,000,000 bytes.
+- **Consequences:** The script also works locally against Docker Desktop (set `SMOKE_HOST_PORT` if 8080 is taken). In CI the size is 139.8 MB, compared with 156.5 MB measured in M5 on Docker Desktop with the containerd image store; the difference comes from how the two storage back-ends report layer sizes and from a newer base image, not from a change in what the image contains.
