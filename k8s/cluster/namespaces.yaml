@@ -3,7 +3,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: bitecheck-staging
+  name: bitecheck-stage
   labels:
     app.kubernetes.io/part-of: bitecheck
     environment: staging
@@ -15,7 +15,7 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: bitecheck-production
+  name: bitecheck-prod
   labels:
     app.kubernetes.io/part-of: bitecheck
     environment: production

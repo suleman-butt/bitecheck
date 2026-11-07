@@ -213,8 +213,8 @@ BiteCheck will run on GKE Autopilot in `europe-west3`, in two namespaces. The ma
 
 | Environment | Namespace | URL | Replicas |
 |---|---|---|---|
-| Staging | `bitecheck-staging` | `https://bitecheck-staging.sulemanb.com` | 2 (Spot Pods) |
-| Production | `bitecheck-production` | `https://bitecheck.sulemanb.com` | 2 |
+| Staging | `bitecheck-stage` | `https://bitecheck-stage.sulemanb.com` | 2 (Spot Pods) |
+| Production | `bitecheck-prod` | `https://bitecheck.sulemanb.com` | 2 |
 
 ```
 k8s/

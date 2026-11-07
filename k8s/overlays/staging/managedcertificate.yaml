@@ -4,4 +4,4 @@ metadata:
   name: bitecheck
 spec:
   domains:
-    - bitecheck-staging.sulemanb.com
+    - bitecheck-stage.sulemanb.com
