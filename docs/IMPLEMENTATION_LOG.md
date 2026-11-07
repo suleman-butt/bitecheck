@@ -272,8 +272,9 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
   - **Negative cases (preparation for AC-K-11.2):** missing readiness probe, `readOnlyRootFilesystem: false`, missing `runAsNonRoot`, unknown Deployment field, unknown BackendConfig field and a broken `kustomization.yaml` each made the script exit 1 with a specific message.
   - shellcheck 0.11.0: no findings in `ci/*.sh`. `.gitlab-ci.yml` parses; `image:verify` needs all eight `verify` jobs.
 - **Pipeline(s):** branch pipeline [3040198570](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040198570) (`8c21d6f`): all 8 `verify` jobs green, `lint:k8s` 21 s; the download and checksum steps worked on the first run. Negative test [3040203049](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040203049) (throwaway branch without the readiness probe): only `lint:k8s` failed, with `no readinessProbe` for both overlays (AC-K-11.2). The throwaway branch was not merged and was deleted from GitLab and locally on 2026-11-07.
-- **Durations:** 37 s and 47 s wall-clock (branch pipelines, `verify` stage only).
-- **Compute minutes used:** about 5.8 (sum of job durations of both pipelines, 351 s, cost factor 1; from the API, not GitLab's usage page).
+- **Merge:** MR !7 (pipeline [3040224490](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040224490), 9 jobs incl. `image:verify`, 97 s), merged on 2026-11-07; `main` pipeline [3040227544](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040227544) green, `lint:k8s` passed (AC-K-11.1).
+- **Durations:** branch pipelines 37–47 s (`verify` only), MR pipeline 97 s, `main` pipeline 32 s wall-clock.
+- **Compute minutes used:** about 14.8 (888 s, sum of job durations of the five K1 pipelines 3040198570, 3040203049, 3040222788, 3040224490 and 3040227544; from the API, not GitLab's usage page).
 
 ### Problems and workarounds
 - **Docker Desktop was not running**, so the `lint:k8s` job image could not be tried locally. The script ran natively in Git Bash with the Windows builds of the same tool versions; the job's download and checksum steps run for the first time in GitLab.
@@ -283,7 +284,6 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **Labels:** the first render showed the common labels only on base objects; the overlay objects (Ingress, certificate, ConfigMap) had none. Added the same `labels` block to both overlays.
 
 ### Open points
-- **AC-K-11.1:** passed on the branch; record the `main` pipeline after the merge (after M8). AC-K-11.2 passed.
 - **`OFF_CONTACT_EMAIL`:** placeholder `contact@example.com` until the owner decides on the real address (before K2).
 - **PSA `enforce-version`:** keep `latest` or pin to the cluster's minor version: decide in K2.
 - SPEC-03 decision records that need the cluster or DNS (managed Kubernetes choice, TLS and DNS, global load balancer, secrets handling, public control plane, platform cost, single cluster with two namespaces): K2 and K3.
@@ -325,7 +325,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Open points
 - GitLab CI/CD variables: the owner pastes the six `terraform output` values (all Protected); needed in M9.
-- AC-T-09.1 on `main`: after the merge of MR !8.
+- AC-T-09.1 on `main`: resolved — `lint:terraform` passed in `main` pipeline 3040306665 after the merge of MR !8.
 - T2 (`platform`: cluster, node service account, static IPs) and the remaining parts of AC-T-08.1/08.2/08.5/08.6.
 
 ---
