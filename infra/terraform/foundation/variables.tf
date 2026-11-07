@@ -40,5 +40,5 @@ variable "budget_amount_eur" {
 variable "cleanup_policy_dry_run" {
   description = "Artifact Registry cleanup policies only report what they would delete while true (DR-048)."
   type        = bool
-  default     = true
+  default     = false
 }

@@ -7,5 +7,5 @@ gitlab_project_id = "88222865"
 billing_account_id = ""
 budget_amount_eur  = 50
 
-# Set to false after the first plan/apply has been reviewed (DR-048).
-cleanup_policy_dry_run = true
+# Dry run (true) only for the very first apply of a new project (DR-048).
+cleanup_policy_dry_run = false
