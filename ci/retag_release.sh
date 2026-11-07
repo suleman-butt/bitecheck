@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Adds the SemVer tag to the image that a main pipeline already built for this
-# commit (SPEC-02 §9.3). No rebuild: the release is the same digest that was tested.
+# Adds the release tag (the git tag, e.g. v1.1.0) to the image that a main pipeline
+# already built for this commit (SPEC-02 §9.3, DR-056). No rebuild: the release is
+# the same digest that was tested.
 #
 # Env: CI_COMMIT_TAG, CI_COMMIT_SHORT_SHA, IMAGE_REPO, GCP_SA_PUBLISHER and the
 #      variables of ci/gcp_auth.sh.
@@ -26,7 +27,7 @@ trap gcp_logout EXIT
 gcp_login "${GCP_SA_PUBLISHER}"
 
 source_ref="${IMAGE_REPO}:${CI_COMMIT_SHORT_SHA}"
-release_ref="${IMAGE_REPO}:${version}"
+release_ref="${IMAGE_REPO}:${tag}"
 
 echo "==> 2. Looking up ${source_ref}"
 if ! digest="$(gcloud artifacts docker images describe "${source_ref}" \
@@ -36,7 +37,7 @@ if ! digest="$(gcloud artifacts docker images describe "${source_ref}" \
 fi
 echo "Digest: ${digest}"
 
-echo "==> 3. Tagging ${IMAGE_REPO}@${digest} as ${version}"
+echo "==> 3. Tagging ${IMAGE_REPO}@${digest} as ${tag}"
 existing="$(gcloud artifacts docker images describe "${release_ref}" \
   --format='value(image_summary.digest)' 2> /dev/null || true)"
 if [[ "${existing}" == "${digest}" ]]; then
