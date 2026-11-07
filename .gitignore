@@ -28,3 +28,12 @@ Thumbs.db
 
 # CI caches (pip cache of the GitLab pipeline)
 .cache/
+
+# Terraform (state lives in GCS; terraform.tfvars holds project-specific IDs)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+**/terraform.tfvars
+crash.log
