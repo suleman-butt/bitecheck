@@ -1,0 +1,22 @@
+# Base for both environments (SPEC-03 §5). Overlays add the namespace, the
+# generated ConfigMap and the ingress objects.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: bitecheck
+      app.kubernetes.io/part-of: bitecheck
+    includeSelectors: false
+
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - backendconfig.yaml
+  - pdb.yaml
+
+# Image placeholder. The pipeline runs `kustomize edit set image bitecheck=<repo>@sha256:…`
+# on a temporary copy of the overlay (SPEC-02 §10.3).
+images:
+  - name: bitecheck

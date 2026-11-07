@@ -1,0 +1,29 @@
+# Production (SPEC-03 §6.2).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: bitecheck-production
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: bitecheck
+      app.kubernetes.io/part-of: bitecheck
+    includeSelectors: false
+
+resources:
+  - ../../base
+  - frontendconfig.yaml
+  - managedcertificate.yaml
+  - ingress.yaml
+
+# The content hash in the name rolls the pods when a value changes.
+configMapGenerator:
+  - name: bitecheck-config
+    literals:
+      - APP_ENV=production
+      - LOG_LEVEL=INFO
+      - OFF_BASE_URL=https://world.openfoodfacts.org
+      # Placeholder; the owner's real contact address is set before K2.
+      - OFF_CONTACT_EMAIL=contact@example.com
+      - OFF_TIMEOUT_SECONDS=3.0
+      - OFF_MAX_REQUESTS_PER_MINUTE=6

@@ -25,6 +25,7 @@ Dockerfile
 # CI files and caches (not needed in the image)
 .cache/
 ci/
+k8s/
 .gitlab-ci.yml
 .trivyignore
 VERSION

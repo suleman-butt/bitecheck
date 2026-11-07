@@ -27,6 +27,8 @@ Newest at the bottom.
 | 2026-11-07 | 3040125624 | MR !6 (throwaway) | `9dc9370` | failed | 36 s | `lint:python` | — | AC-CI-03.2: ruff format check failed; `image:verify` skipped |
 | 2026-11-07 | 3040126171 | MR !5 (throwaway) | `500fe4c` | failed | 99 s | `image:verify` | — | AC-CI-08.4: `python:3.12.0-slim` (Debian 12.2); Trivy: 94 fixable HIGH/CRITICAL in OS packages + 3 in Python packages |
 | 2026-11-07 | 3040190597 | MR !4 (throwaway) | `fa29824` | failed | 97 s | `image:verify` | — | AC-CI-08.2: hadolint silenced inline; smoke test `FAIL process runs as UID 0, expected 10001` |
+| 2026-11-07 | 3040198570 | branch | `8c21d6f` | passed | 37 s | — | — | SPEC-03 K1 (`feat/k8s-manifests`): 8 `verify` jobs incl. the new `lint:k8s` (job 17832880711, 21 s) |
+| 2026-11-07 | 3040203049 | branch (throwaway) | `c36e37d` | failed | 47 s | `lint:k8s` | — | AC-K-11.2: readiness probe removed; all other jobs passed |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -49,6 +51,9 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-08.2 | Pipeline 3040190597, job `image:verify` 17832836400 failed: `FAIL process runs as UID 0, expected 10001` (branch set `USER root`, weakened the static test and silenced hadolint inline); container logs printed. First attempt 3040125529 was already stopped by hadolint DL3002 | Passed |
 | AC-CI-08.3 | `reports/trivy-report.json` is attached to every `image:verify` job that reached the scan, also when the gate failed: 17832434002 (failed), 17832449961 (passed), 17832472544 (failed). Job 17832836400 has no report because the smoke test failed before the scan (steps run in the order of SPEC-02 §8.1) | Passed |
 | AC-CI-08.4 | Pipeline 3040126171, job `image:verify` 17832472544 failed at the Trivy gate: `python:3.12.0-slim` (Debian 12.2) → `Total: 94 (HIGH: 81, CRITICAL: 13)` fixable in OS packages, 3 HIGH in Python packages; nothing pushed (no push step in MRs) | Passed |
+| AC-K-09.1 | Local, 2026-11-07: `kustomize edit set image bitecheck=<repo>@sha256:…` in a temporary copy of each overlay; `diff` of the render before and after shows only the Deployment's `image` line changed (staging and production) | Passed |
+| AC-K-11.1 | Branch pipeline 3040198570, job `lint:k8s` 17832880711 passed (both overlays valid, security and probe checks passed). On `main`: after the merge | Passed on the branch; `main` pending |
+| AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
 
 ## Table 3 — DORA-style metrics
 

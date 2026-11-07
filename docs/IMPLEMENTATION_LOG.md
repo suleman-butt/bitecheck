@@ -252,3 +252,38 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **AC-CI-01.2** (an MR with a failed pipeline cannot be merged): demo D2.
 - Pipeline graph screenshot for MRs (`pipeline-graph-mr.png`): by the owner, now possible with both stages.
 - Close MRs !4, !5, !6 (owner).
+
+---
+
+## K1 — Kubernetes manifests (SPEC-03, 2026-11-07)
+
+### What was done
+- `k8s/base/`: Deployment `bitecheck` (SPEC-03 K-01: 2 replicas, `RollingUpdate` 1/0, `minReadySeconds` 5, `progressDeadlineSeconds` 150, `revisionHistoryLimit` 5, requests = limits 250m / 256Mi, readiness and liveness probes, `preStop` `sleep 5`, grace period 30 s, in-memory `emptyDir` at `/tmp`, pod and container security context, zone spread), ServiceAccount without token, Service with NEG and BackendConfig annotations (K-02), BackendConfig (K-03), PodDisruptionBudget `minAvailable: 1` (K-04). The image is the placeholder `bitecheck`.
+- `k8s/overlays/staging` and `k8s/overlays/production`: namespace, common labels, `configMapGenerator` `bitecheck-config` with the values of SPEC-03 §6.1, Ingress, ManagedCertificate, FrontendConfig. Staging adds Spot Pods and `envFrom` the Secret `bitecheck-off-auth` (patch). No other differences.
+- `k8s/cluster/namespaces.yaml`: `bitecheck-staging` and `bitecheck-production` with Pod Security Admission `restricted` (enforce, warn, audit).
+- `ci/validate_k8s.sh` and the `lint:k8s` job in the `verify` stage (alpine 3.24.3, kustomize 5.8.3, kubeconform 0.8.0, yq 4.54.1, all SHA-256-checked). `image:verify` now also needs `lint:k8s`. `k8s/` added to `.dockerignore`.
+- Decision records DR-036 to DR-043; DR-031 extended with the new tool versions.
+- Branch `feat/k8s-manifests`, stacked on the M8 branch `ci/container-image-verify` (both change `.gitlab-ci.yml`; K1 is merged after M8).
+
+### Verification
+- Locally on Windows with the same tool versions (kubectl's built-in kustomize was 5.8.1, so the standalone 5.8.3 binary was used):
+  - `ci/validate_k8s.sh`: namespaces 2/2 valid; staging and production each 9 objects rendered (ServiceAccount, ConfigMap, Service, Deployment, PodDisruptionBudget, BackendConfig, ManagedCertificate, FrontendConfig, Ingress), kubeconform `Valid: 9, Invalid: 0, Errors: 0, Skipped: 0`, security and probe checks passed.
+  - **AC-K-09.1:** in a temporary copy of each overlay, `kustomize edit set image bitecheck=europe-west3-docker.pkg.dev/example-project/bitecheck/bitecheck@sha256:0123…cdef`, then `kustomize build`; `diff` against the render before shows exactly one changed line, `image: bitecheck` → the digest reference, in both overlays.
+  - **Negative cases (preparation for AC-K-11.2):** missing readiness probe, `readOnlyRootFilesystem: false`, missing `runAsNonRoot`, unknown Deployment field, unknown BackendConfig field and a broken `kustomization.yaml` each made the script exit 1 with a specific message.
+  - shellcheck 0.11.0: no findings in `ci/*.sh`. `.gitlab-ci.yml` parses; `image:verify` needs all eight `verify` jobs.
+- **Pipeline(s):** branch pipeline [3040198570](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040198570) (`8c21d6f`): all 8 `verify` jobs green, `lint:k8s` 21 s; the download and checksum steps worked on the first run. Negative test [3040203049](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040203049) (throwaway branch without the readiness probe): only `lint:k8s` failed, with `no readinessProbe` for both overlays (AC-K-11.2). The throwaway branch was not merged and was deleted from GitLab and locally on 2026-11-07.
+- **Durations:** 37 s and 47 s wall-clock (branch pipelines, `verify` stage only).
+- **Compute minutes used:** about 5.8 (sum of job durations of both pipelines, 351 s, cost factor 1; from the API, not GitLab's usage page).
+
+### Problems and workarounds
+- **Docker Desktop was not running**, so the `lint:k8s` job image could not be tried locally. The script ran natively in Git Bash with the Windows builds of the same tool versions; the job's download and checksum steps run for the first time in GitLab.
+- **yq operator precedence:** the first version of the policy check reported an empty container name and false failures. `a | b, c` in yq groups as `(a | b), c`, not as in jq. Fixed with explicit parentheses; the negative cases then reported the right container.
+- **kubeconform's default schema location** is the `master` branch of `yannh/kubernetes-json-schema`, which is not reproducible. Both schema sources are pinned to commits (DR-042).
+- **Kubernetes version without a cluster:** the schemas use 1.36.4, the default of the GKE Regular channel for new clusters (release notes, 2026-10-26). To be checked against the real cluster in K2.
+- **Labels:** the first render showed the common labels only on base objects; the overlay objects (Ingress, certificate, ConfigMap) had none. Added the same `labels` block to both overlays.
+
+### Open points
+- **AC-K-11.1:** passed on the branch; record the `main` pipeline after the merge (after M8). AC-K-11.2 passed.
+- **`OFF_CONTACT_EMAIL`:** placeholder `contact@example.com` until the owner decides on the real address (before K2).
+- **PSA `enforce-version`:** keep `latest` or pin to the cluster's minor version: decide in K2.
+- SPEC-03 decision records that need the cluster or DNS (managed Kubernetes choice, TLS and DNS, global load balancer, secrets handling, public control plane, platform cost, single cluster with two namespaces): K2 and K3.

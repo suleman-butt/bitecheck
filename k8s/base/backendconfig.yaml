@@ -1,0 +1,15 @@
+# Aligns the load balancer health check with the readiness probe; without it
+# the load balancer checks `/` with its own defaults.
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: bitecheck
+spec:
+  healthCheck:
+    type: HTTP
+    requestPath: /health/ready
+    port: 8080
+    checkIntervalSec: 5
+    timeoutSec: 2
+  connectionDraining:
+    drainingTimeoutSec: 10
