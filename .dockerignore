@@ -22,3 +22,9 @@ requirements-dev.txt
 pyproject.toml
 Dockerfile
 .dockerignore
+# CI files and caches (not needed in the image)
+.cache/
+ci/
+.gitlab-ci.yml
+.trivyignore
+VERSION

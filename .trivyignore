@@ -1,0 +1,4 @@
+# Accepted vulnerabilities for the Trivy image scan (ci/build_and_test_image.sh).
+# One CVE ID per line. Every entry needs, in a comment above it: the reason,
+# a review date and the decision record (docs/DECISIONS.md) that accepts it.
+# No entries.
