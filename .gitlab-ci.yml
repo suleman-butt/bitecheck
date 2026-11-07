@@ -1,5 +1,6 @@
 # BiteCheck CI/CD pipeline (SPEC-02).
-# verify: quality and security gate, incl. Kubernetes manifest validation. build: container image build, smoke test
+# verify: quality and security gate, incl. Kubernetes manifest and Terraform validation.
+# build: container image build, smoke test
 # and scan. Publish, deploy and release stages follow. All images and tools
 # are pinned (see DR-031).
 
@@ -151,6 +152,57 @@ lint:k8s:
     - chmod +x /usr/local/bin/yq
   script:
     - bash ci/validate_k8s.sh
+
+lint:terraform:
+  stage: verify
+  image:
+    name: hashicorp/terraform:1.16.7
+    entrypoint: [""]
+  timeout: 10m
+  variables:
+    TFLINT_VERSION: "0.65.0"
+    # sha256 of tflint_linux_amd64.zip from the release's checksums.txt.
+    TFLINT_SHA256: d4c545ed2e29d6338604b586f34f544f380f70f243aa72f7b484713835eaec61
+    TFLINT_CONFIG: $CI_PROJECT_DIR/infra/terraform/.tflint.hcl
+    TFLINT_PLUGIN_DIR: $CI_PROJECT_DIR/.cache/tflint
+    TF_PLUGIN_CACHE_DIR: $CI_PROJECT_DIR/.cache/terraform
+    TF_IN_AUTOMATION: "true"
+    TRIVY_CACHE_DIR: $CI_PROJECT_DIR/.cache/trivy
+    TRIVY_NO_PROGRESS: "true"
+  cache:
+    key:
+      files:
+        - infra/terraform/foundation/.terraform.lock.hcl
+        - infra/terraform/.tflint.hcl
+    paths:
+      - .cache/terraform
+      - .cache/tflint
+      - .cache/trivy
+  before_script:
+    # Release binaries, each checked against the SHA-256 from its release's checksums file (DR-031).
+    - wget -q -O /tmp/tflint.zip "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
+    - echo "${TFLINT_SHA256}  /tmp/tflint.zip" | sha256sum -c -
+    - unzip -q -o /tmp/tflint.zip -d /usr/local/bin
+    - wget -q -O /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+    - echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
+    - tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+    - mkdir -p "$TF_PLUGIN_CACHE_DIR" "$TFLINT_PLUGIN_DIR"
+  script:
+    - terraform version
+    - tflint --version
+    # No cloud credentials: init without backend, no plan (DR-053).
+    - terraform fmt -check -recursive -diff infra/terraform
+    - tflint --init --config "$TFLINT_CONFIG"
+    - |
+      set -e
+      for dir in infra/terraform/*/; do
+        echo "==> ${dir}"
+        terraform -chdir="${dir}" init -backend=false -input=false -lockfile=readonly
+        terraform -chdir="${dir}" validate
+        tflint --chdir "${dir}" --config "$TFLINT_CONFIG"
+      done
+    # Misconfigurations: fail on HIGH/CRITICAL; accepted findings are suppressed inline (DR-053).
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
 
 image:verify:
   stage: build

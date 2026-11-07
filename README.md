@@ -241,6 +241,63 @@ kustomize build k8s/overlays/staging
 ci/validate_k8s.sh
 ```
 
+## Infrastructure (Terraform)
+
+Every layer of BiteCheck is declarative and in Git:
+
+| Layer | Tool | Source of truth |
+|---|---|---|
+| Cloud infrastructure (registry, identity, cluster, IPs) | Terraform | `infra/terraform/` |
+| Workloads in the cluster | Kustomize + `kubectl` | `k8s/` |
+| Delivery process | GitLab CI | `.gitlab-ci.yml`, `ci/` |
+| Application | Python / FastAPI / Docker | `app/`, `Dockerfile` |
+
+```mermaid
+flowchart LR
+    GL["GitLab CI<br/>(protected refs of project 88222865)"]
+    subgraph TF["Google Cloud project bitecheck-iu, europe-west3 — provisioned by Terraform"]
+        WIF["Workload Identity Federation<br/>gitlab-pool / gitlab-com"]
+        PUB["SA bitecheck-ci-publisher"]
+        DEP["SA bitecheck-ci-deployer"]
+        AR[("Artifact Registry<br/>bitecheck (immutable tags)")]
+        GKE["GKE Autopilot cluster<br/>(platform module, T2)"]
+    end
+    STATE[("State bucket<br/>bitecheck-iu-tfstate<br/>(bootstrap script)")]
+    GL -- "OIDC ID token" --> WIF
+    WIF --> PUB
+    WIF --> DEP
+    PUB -- "push" --> AR
+    DEP -- "deploy" --> GKE
+    GKE -- "pull" --> AR
+```
+
+| Root module | Creates | Lifecycle |
+|---|---|---|
+| `foundation` | APIs, Artifact Registry repository, Workload Identity Federation for GitLab CI, CI service accounts with least-privilege IAM, 50 EUR budget | Long-lived, almost free |
+| `platform` | GKE Autopilot cluster, node service account, static IPs | Disposable; destroyed after the demo (follows) |
+
+- **Keyless:** Terraform uses the owner's Application Default Credentials; CI jobs exchange short-lived GitLab OIDC tokens for Google credentials. No service-account keys exist.
+- **Remote state** in the private, versioned bucket `gs://<project>-tfstate`, created once by `infra/terraform/bootstrap_state.sh`.
+- Terraform runs locally from a saved, reviewed plan; the pipeline only validates the code (`lint:terraform`).
+
+Workflow (details, CI/CD variables and teardown in [infra/terraform/README.md](infra/terraform/README.md)):
+
+```bash
+GCP_PROJECT_ID=<project> infra/terraform/bootstrap_state.sh
+```
+
+```bash
+cd infra/terraform/foundation && terraform init -backend-config="bucket=<project>-tfstate"
+```
+
+```bash
+terraform plan -out=tfplan
+```
+
+```bash
+terraform apply tfplan
+```
+
 ---
 
 ## Manual checks

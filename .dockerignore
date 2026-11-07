@@ -29,3 +29,4 @@ k8s/
 .gitlab-ci.yml
 .trivyignore
 VERSION
+infra/
