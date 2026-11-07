@@ -287,3 +287,43 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **`OFF_CONTACT_EMAIL`:** placeholder `contact@example.com` until the owner decides on the real address (before K2).
 - **PSA `enforce-version`:** keep `latest` or pin to the cluster's minor version: decide in K2.
 - SPEC-03 decision records that need the cluster or DNS (managed Kubernetes choice, TLS and DNS, global load balancer, secrets handling, public control plane, platform cost, single cluster with two namespaces): K2 and K3.
+
+---
+
+## T1 — Terraform state and `foundation` module (SPEC-04, 2026-11-07)
+
+### What was done
+- `infra/terraform/bootstrap_state.sh`: creates `gs://<project>-tfstate` in `europe-west3` with uniform access, public access prevention, versioning and a lifecycle rule (10 non-current versions); idempotent (DR-046).
+- Root module `infra/terraform/foundation/` (Terraform 1.16.7, provider `google` 8.8.1, lock file with hashes for Linux, Windows and macOS): 8 APIs, Artifact Registry `bitecheck` with immutable tags and cleanup policies (DR-048), Workload Identity Federation pool `gitlab-pool` / provider `gitlab-com` with the attribute condition on project ID `88222865` and protected refs (DR-047), service accounts `bitecheck-ci-publisher` and `bitecheck-ci-deployer` with five additive IAM bindings (DR-050), budget of 50 EUR measured before credits (DR-051), outputs for the six GitLab CI/CD variables. `terraform.tfvars.example`, `infra/terraform/README.md` (workflow, variables, teardown).
+- `lint:terraform` job in the `verify` stage (DR-053); `.gitignore` (Terraform state, plans, `.terraform/`, `terraform.tfvars`) and `.dockerignore` (`infra/`).
+- Google Cloud project `bitecheck-iu` (number 115342052711) created by the owner inside the organisation `sahmad-ent-org`, linked to the billing account (EUR, free trial).
+- Decision records DR-044 to DR-054; DR-031 extended with Terraform, provider, tflint and ruleset.
+- This milestone was developed in a separate git worktree (`D:\devops-cloud\bitecheck-t1`), so it could not collide with the parallel SPEC-03 session (lesson from M8).
+
+### Verification
+- **Local, before pushing:** `terraform fmt`, `init -backend=false`, `validate`, tflint 0.65.0 with the Google ruleset and `trivy config` (0 misconfigurations), all with the pinned, checksum-verified binaries; shellcheck clean on `bootstrap_state.sh`.
+- **Bootstrap (AC-T-01.1/01.2):** bucket created with `EUROPE-WEST3`, versioning, public access prevention `enforced`; the second run changed nothing.
+- **Plan:** `Plan: 19 to add, 0 to change, 0 to destroy.` (8 APIs, repository, pool, provider, 2 service accounts, 5 IAM bindings, budget). The owner approved it before the apply.
+- **Apply:** `Apply complete! Resources: 19 added, 0 changed, 0 destroyed.` in 112 s; enabling the 8 APIs took 74 s, everything else 2–30 s per resource.
+- **Cleanup policies activated:** plan `0 to add, 1 to change, 0 to destroy` (`cleanup_policy_dry_run: true -> false`), approved and applied (`1 changed`). The repository was empty.
+- **Idempotency (AC-T-08.2, foundation):** `terraform plan -detailed-exitcode` → exit 0, `No changes.` after both applies.
+- **No keys (AC-T-08.6):** 0 user-managed keys on both CI service accounts.
+- **State versions (AC-T-08.5):** three generations of `foundation/default.tfstate` in the bucket.
+- **Pipeline(s):** MR !8 [3040240061](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040240061), 3040282470, 3040287677, 3040295129 — all green, `lint:terraform` about 28 s. Negative tests (AC-T-09.2): [3040242794](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040242794) (public bucket, Trivy `GCP-0001 (HIGH)`), [3040242799](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040242799) (`terraform fmt -check` exit 3).
+- **Durations:** MR pipeline 100–109 s wall-clock (target 8 min).
+- **Compute minutes used:** about 24 (1,467 s of job time in the six T1 pipelines, read from the API).
+
+### Problems and workarounds
+- **First plan failed on the fresh project:** `Error 403: Cloud Resource Manager API has not been used in project bitecheck-iu before or it is disabled`. The `google_project` data source was read at plan time, before the module enables that API. Fixed by making the data source depend on the APIs (DR-049); the plan then succeeded without manual API steps.
+- **Budget would never alert on a trial account:** Google budgets include credits by default, so free-trial credits keep the net cost at zero. Changed to `EXCLUDE_ALL_CREDITS` before the apply (DR-051).
+- **ADC quota project:** the owner's Application Default Credentials named another project (`climatelens-iu`) as quota project. Instead of changing that global setting, the provider bills quota to `bitecheck-iu` itself (`user_project_override`, DR-049).
+- **Expected plan count was wrong in the instructions:** 18 resources were announced to the owner, the plan showed 19 (8 APIs, not 7). The plan was correct; the announcement was a counting mistake.
+- **Insecure bucket for AC-T-09.2:** a bucket without public access prevention is only MEDIUM in Trivy and would not fail the HIGH/CRITICAL policy; the negative test used a publicly readable bucket instead (DR-053).
+- **Who ran Terraform:** SPEC-04 has the owner run Terraform. At the owner's request, the assistant ran the bootstrap, `init`, `plan` and both `apply` commands on the owner's machine with the owner's credentials, each `apply` only after the owner's explicit approval of the shown plan (DR-052).
+- **Waiting on pipelines:** two of the assistant's wait loops queried the API with a filter that never matched (MR refs and branch names), so the owner saw finished pipelines before the assistant reported them. Later checks used pipeline IDs directly.
+- **WSL2 has no Linux distribution installed** on the dev machine; the bash script and Terraform ran in Git Bash on Windows (`terraform.exe` 1.16.7, checksum-verified).
+
+### Open points
+- GitLab CI/CD variables: the owner pastes the six `terraform output` values (all Protected); needed in M9.
+- AC-T-09.1 on `main`: after the merge of MR !8.
+- T2 (`platform`: cluster, node service account, static IPs) and the remaining parts of AC-T-08.1/08.2/08.5/08.6.

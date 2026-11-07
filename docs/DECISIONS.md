@@ -262,10 +262,15 @@ Status is `Accepted` unless marked otherwise.
   | `lint:k8s` | yq, mikefarah (release binary, SHA-256 checked) | `v4.54.1` (added 2026-11-07, K1) |
   | `lint:k8s` | Kubernetes schema version | `1.36.4` (default of the GKE Regular channel, 2026-10-26) |
   | `lint:k8s` | Schemas: `yannh/kubernetes-json-schema` / `datreeio/CRDs-catalog` | commits `10236197` / `c86448cb` (2026-11-05) |
+  | `lint:terraform`, local runs | Terraform CLI (`hashicorp/terraform` image, `required_version`) | `1.16.7` (added 2026-11-07, T1) |
+  | `lint:terraform`, local runs | Provider `hashicorp/google` (exact pin, `.terraform.lock.hcl` committed) | `8.8.1` (added 2026-11-07, T1) |
+  | `lint:terraform` | tflint (release binary, SHA-256 checked) / ruleset `tflint-ruleset-google` | `0.65.0` / `0.41.0` (added 2026-11-07, T1) |
+  | `lint:terraform` | Trivy (`trivy config`), same binary as `image:verify` | `0.76.1` (added 2026-11-07, T1) |
 - **Consequences:** Images are pinned by tag, not digest, like the application base image (DR-026). Updates are a deliberate change in an MR; this table is updated whenever a version changes or a job is added (M8–M10).
 - **Update 2026-11-07 (M8):** Docker 29.9.3 and Trivy 0.76.2 were the newest releases, but each had been public for only one or two days. The previous releases (Docker 29.9.2 from 2026-10-22, Trivy 0.76.1 from 2026-10-21) were chosen, so that a release is adopted only after it has been public for about two weeks — a precaution against compromised or broken releases of build and security tools. The Trivy binary is verified against the SHA-256 from the release's checksums file. The Alpine packages cannot be pinned to exact versions, because Alpine removes superseded package builds from its repositories and the job would break on every security rebuild; they are pinned to major.minor (`~`) within the Alpine release of the pinned Docker image (3.24).
 
 - **Update 2026-11-07 (K1, SPEC-03):** Same two-week rule: Alpine 3.24.4 and yq 4.54.2 were one and two days old, so 3.24.3 (2026-10-23) and 4.54.1 (2026-09-29) were chosen. kustomize 5.8.3 (2026-10-08) and kubeconform 0.8.0 (2026-06-04) were the newest releases. The GKE release channel is Regular (SPEC-03 §3); the cluster does not exist yet, so the schema version is the channel's default for new clusters from the GKE release notes. Re-check it against the real cluster version in K2. The schema repositories are pinned to commits, so a change upstream cannot change the result of the job.
+- **Update 2026-11-07 (T1, SPEC-04):** Same two-week rule. Terraform 1.17.1 (10 days old) and 1.17.0 (a new minor line) were skipped for 1.16.7 (2026-10-22, latest patch of the mature 1.16 line); provider `google` 8.9.0 and 8.10.0 were younger than two weeks, so 8.8.1 (2026-10-23). tflint 0.65.0 (2026-10-22). The Google ruleset 0.41.0 (2026-10-25) was 13 days old and taken as close enough, because 0.40.0 predates the tflint release. The lock file contains hashes for `linux_amd64` (CI), `windows_amd64` and `darwin_arm64`.
 
 ## DR-032 — Image build method: Docker-in-Docker
 
@@ -399,3 +404,115 @@ Status is `Accepted` unless marked otherwise.
   - **Image placeholder:** the base `images:` entry only names `bitecheck`. It renders unchanged until the pipeline sets `newName` and `digest` (AC-K-09.1).
   - **`.dockerignore`:** `k8s/` is excluded from the build context, like `ci/`.
 - **Consequences:** The contact address and the PSA version pin are open points for K2.
+
+## DR-044 — IaC tool: Terraform
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** All Google Cloud resources of the project must be reproducible from code (SPEC-04). The options considered:
+  | Criterion | Terraform | OpenTofu | Pulumi | `gcloud` scripts |
+  |---|---|---|---|---|
+  | Style | Declarative (HCL), plan before apply | Same as Terraform (fork of 1.5) | Imperative code (Python/TS) producing a declarative graph | Imperative commands |
+  | Drift detection and idempotency | Built in (`plan`) | Built in | Built in (`preview`) | Must be scripted by hand |
+  | Licence | Business Source License 1.1 (source-available; free for this use) | MPL 2.0 (open source, Linux Foundation) | Apache 2.0 (engine); state service is SaaS by default | — |
+  | Google provider and ecosystem | Official `hashicorp/google` provider, largest community | Uses the same providers | Generated from the Terraform provider | Always current |
+  | Course fit and job market | Most common IaC tool in job adverts and teaching material | Compatible skills, smaller community | Less common | Not IaC |
+- **Decision:** Terraform. Its declarative model shows the IaC concepts the report discusses (plan, state, drift) most directly, and it has the largest ecosystem. The BSL restricts only offering Terraform as a competing product, which does not apply here. Because OpenTofu reads the same code, switching later would be cheap.
+- **Consequences:** The CLI version and the provider are pinned exactly (DR-031). No `gcloud` scripts for infrastructure were written before this decision, so nothing had to be superseded or imported.
+
+## DR-045 — Two root modules: `foundation` and `platform`
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** The resources have two lifecycles: the registry and the CI identity are cheap and must survive the whole project; the GKE cluster costs money and must be destroyable and recreatable after the demo.
+- **Options:** one root module (destroying the cluster means `-target` tricks and risks the registry with its images); workspaces (same code, different state — meant for copies of the same infrastructure, not for different parts of it); **two root modules with separate state**.
+- **Decision:** Two flat root modules, `infra/terraform/foundation/` and `infra/terraform/platform/` (T2), each with its own state prefix in the same bucket. No custom or registry modules: about 20 resources in plain files are easier to read and to explain.
+- **Consequences:** `terraform destroy` in `platform` can never touch the registry or Workload Identity Federation. Values flow from `foundation` to `platform` as variables (decided in T2).
+
+## DR-046 — Remote state in GCS, bucket created by a script
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** Terraform state must survive the laptop, keep history and never be public. Terraform cannot create the bucket that holds its own state (chicken-and-egg).
+- **Decision:** Backend `gcs`, bucket `<project_id>-tfstate` in `europe-west3`, prefixes `foundation` and `platform`. `infra/terraform/bootstrap_state.sh` creates the bucket once with uniform bucket-level access, public access prevention enforced, object versioning and a lifecycle rule that keeps the 10 newest non-current versions; if the bucket exists, it only prints its settings. The bucket name is passed with `-backend-config`, so no project ID is hard-coded.
+- **Consequences:** The state bucket is the one resource outside Terraform (DR-054). The GCS backend locks the state during runs (`default.tflock`). Versioning keeps earlier states for recovery; after the first applies the bucket already held several versions.
+
+## DR-047 — Cloud authentication: Workload Identity Federation, bound to the numeric GitLab project ID
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** The pipeline will push images and deploy to GKE (M9, M10). SPEC-02 asks to compare Workload Identity Federation (WIF) with a service-account JSON key in a CI variable.
+- **Options:**
+  | | JSON key in a CI variable | Workload Identity Federation |
+  |---|---|---|
+  | Credential lifetime | Valid until someone deletes it (often years) | Short-lived token per job (about one hour) |
+  | Leak impact | Anyone with the key has the SA's rights, from anywhere | A GitLab ID token is only accepted for this project's protected refs and expires within minutes |
+  | Rotation | Manual | Not needed |
+  | Setup effort | Low | Pool, provider, condition, IAM binding (done once in Terraform) |
+- **Decision:** WIF with pool `gitlab-pool` and OIDC provider `gitlab-com` (issuer and audience `https://gitlab.com`). The attribute condition accepts only `assertion.project_id == "88222865" && assertion.ref_protected == "true"`, built from the variable `gitlab_project_id`. The **numeric** project ID is used because it never changes when the project or the `devops-cloud` subgroup is renamed or moved, and a freed path cannot be registered by someone else to obtain tokens; the path is still mapped (`attribute.project_path`) so it appears in Cloud Audit Logs. Each CI service account grants `roles/iam.workloadIdentityUser` to `principalSet://…/gitlab-pool/attribute.project_id/88222865`.
+- **Consequences:** No keys exist (both CI service accounts: 0 user-managed keys, AC-T-08.6). Merge-request pipelines from feature branches cannot get Google credentials, because their refs are not protected (verified in M9, AC-CI-07.3). A deleted pool or provider is kept for 30 days and blocks its ID; recreating it within that time needs `undelete` or a new ID.
+
+## DR-048 — Image registry: Google Artifact Registry with immutable tags and cleanup policies
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** SPEC-02 asks to compare Artifact Registry with the GitLab Container Registry.
+- **Options:**
+  | | GitLab Container Registry | Google Artifact Registry |
+  |---|---|---|
+  | Pull from GKE | Needs an image pull secret in every namespace | Node service account with `artifactregistry.reader`, no secret |
+  | Data location | GitLab.com (US/global) | `europe-west3`, same region as the cluster (GDPR, DR-029 context) |
+  | Access control | GitLab project roles and job tokens | Google IAM per repository; push only via WIF |
+  | Immutable tags | Depends on GitLab tier and version | `immutable_tags` repository setting |
+  | Cost | Included in the GitLab tier | Storage about 0.10 USD/GB/month; images here are about 50 MB |
+- **Decision:** Artifact Registry repository `bitecheck` (Docker, `europe-west3`) with `immutable_tags = true`. Cleanup policies: keep the 15 most recent versions; delete untagged versions older than 7 days. The first plan and apply ran with `cleanup_policy_dry_run = true`; after reviewing them it was set to `false` (one in-place change, 2026-11-07), while the repository was still empty. The GitLab Container Registry is disabled for the project (DR-030).
+- **Consequences:** A tag can never be moved to another image, so `deploy` by digest and the SemVer retag are trustworthy. Deployed images are never cleaned up: with one image per merge to `main` and at most two environments, 15 kept versions are far more than are running at any time; KEEP rules take precedence over DELETE rules.
+
+## DR-049 — Provider settings: APIs stay enabled, quota on the project, deferred project lookup
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context / Decision:**
+  - `google_project_service` with `disable_on_destroy = false`: disabling an API on destroy could break resources of the other module or manual work, and an enabled API costs nothing.
+  - The provider sets `user_project_override = true` and `billing_project = var.project_id`, so API quota is charged to `bitecheck-iu` even though the owner's Application Default Credentials name another project as quota project. Without it the Billing Budgets API refuses user credentials, and the owner's ADC (shared with another project) did not have to be changed.
+  - `data.google_project` has `depends_on` on the APIs. The first plan on the fresh project failed with `403 Cloud Resource Manager API has not been used in project bitecheck-iu`, because the data source was read at plan time, before this module had enabled the API. With the dependency, the read is deferred to apply time on a fresh project; afterwards it runs at plan time as usual.
+- **Consequences:** `foundation` works against an empty project without manual API steps; the only prerequisite is the state bucket.
+
+## DR-050 — IAM: additive `*_iam_member` resources only
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** Terraform offers three kinds of IAM resources. `*_iam_policy` replaces the whole policy and `*_iam_binding` owns all members of a role; on the project, either could remove the owner's own access or bindings that Google creates for service agents.
+- **Decision:** Only `google_project_iam_member`, `google_artifact_registry_repository_iam_member` and `google_service_account_iam_member`. Roles are granted on the smallest scope that works: the registry roles on the `bitecheck` repository, `container.developer` on the project (GKE has no narrower IAM scope; namespace-level RBAC is future work, SPEC-02 Appendix B).
+- **Consequences:** Terraform manages exactly the bindings it creates and never removes others. Bindings added by hand are not detected as drift (accepted).
+
+## DR-051 — Budget in Terraform: 50 EUR, measured before credits
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** SPEC-04 §5.6 makes the budget optional in Terraform. The owner holds Billing Account Administrator on the billing account, which uses EUR, and the project runs on a free-trial account.
+- **Decision:** The budget is created by Terraform (`billing_account_id` set): "BiteCheck monthly budget", scoped to project `bitecheck-iu`, **50 EUR** per month (owner's choice; `budget_amount_eur` in `terraform.tfvars`, module default 30), alerts at 50 / 90 / 100 % to the billing account's default recipients. `credit_types_treatment = "EXCLUDE_ALL_CREDITS"`: with the default (credits included), free-trial credits keep the net cost at zero and the alerts would never fire.
+- **Consequences:** The alerts reflect real usage. A budget only alerts; it does not stop spending — the cluster is destroyed after the assessment (`terraform destroy` in `platform`, then shutting down the project).
+
+## DR-052 — Terraform runs locally, not in the pipeline
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** Running `apply` from GitLab would need a third, highly privileged service account (it must manage IAM), a plan → approve → apply flow and protection against concurrent runs.
+- **Decision:** `plan` and `apply` run on the owner's machine with the owner's Application Default Credentials and the remote state; every `apply` uses a saved plan that was shown and approved first. The pipeline only validates the code (`lint:terraform`, DR-053). In T1 the commands were executed by the coding assistant on the owner's machine at the owner's request, each `apply` after the owner's explicit go-ahead.
+- **Consequences:** Infrastructure changes are rare and visible in merge requests and in the implementation log; the CI identities cannot change IAM. Plan-in-MR / apply-on-`main` with a dedicated Terraform service account via WIF is future work.
+
+## DR-053 — `lint:terraform`: no credentials, Trivy policy, not a gate for image jobs
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context:** SPEC-04 §8 adds Terraform validation to the `verify` stage.
+- **Decision:**
+  - One job on `hashicorp/terraform:1.16.7` with tflint and Trivy as release binaries (SHA-256 checked). For every root module: `terraform fmt -check -recursive`, `terraform init -backend=false -lockfile=readonly` (no backend, no credentials, lock file enforced), `terraform validate`, `tflint` with the Google ruleset; then `trivy config` over `infra/terraform`.
+  - Trivy fails on `HIGH`/`CRITICAL` misconfigurations. A finding accepted on purpose is suppressed **inline** next to the resource, with a comment naming the decision record — never globally. T1 needed no suppression (0 findings).
+  - Provider plugins, tflint plugins and the Trivy checks are cached, keyed on the lock file and `.tflint.hcl`; the cache also avoids hitting GitHub's API limit for unauthenticated `tflint --init` downloads.
+  - `image:verify` (and later `image:publish`) do **not** need `lint:terraform`: an infrastructure lint failure should not block an application build or release. All other `verify` jobs still gate the build (AC-CI-03.2).
+  - A bucket without public access prevention alone is only rated MEDIUM by Trivy, so the negative test (AC-T-09.2) used a publicly readable bucket (`allUsers` reader, GCP-0001, HIGH).
+- **Consequences:** Terraform mistakes are caught in the merge request without any cloud access (AC-CI-02.2 still holds).
+
+## DR-054 — What stays outside Terraform
+
+- **Date:** 2026-11-07 · **Milestone:** T1 · **Status:** Accepted
+- **Context / Decision:**
+  - **State bucket:** created by `bootstrap_state.sh` (DR-046).
+  - **Kubernetes objects** (namespaces, Deployments, Ingress, Secrets): stay in `k8s/` and are applied with `kubectl`/kustomize (SPEC-03). Mixing the `kubernetes` provider into the cluster's own Terraform run creates ordering problems and would put Secret values into the Terraform state.
+  - **Kubernetes Secrets** (e.g. the Open Food Facts staging credentials): created by hand (SPEC-03), so no secret ever enters Git or the state.
+  - **Cloudflare DNS records:** set by hand from the `platform` outputs; only two records, and a Cloudflare API token would be one more secret to protect. The Cloudflare provider is future work.
+  - **GitLab CI/CD variables:** pasted by hand from `terraform output` (six non-secret values, Protected).
+  - The **budget** is in Terraform (DR-051).
+- **Consequences:** Teardown after the assessment: `terraform destroy` in `platform`, then in `foundation`, remove the two DNS records, and shut down the project (which also removes the state bucket).

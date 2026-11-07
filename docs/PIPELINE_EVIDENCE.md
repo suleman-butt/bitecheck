@@ -29,6 +29,13 @@ Newest at the bottom.
 | 2026-11-07 | 3040190597 | MR !4 (throwaway) | `fa29824` | failed | 97 s | `image:verify` | — | AC-CI-08.2: hadolint silenced inline; smoke test `FAIL process runs as UID 0, expected 10001` |
 | 2026-11-07 | 3040198570 | branch | `8c21d6f` | passed | 37 s | — | — | SPEC-03 K1 (`feat/k8s-manifests`): 8 `verify` jobs incl. the new `lint:k8s` (job 17832880711, 21 s) |
 | 2026-11-07 | 3040203049 | branch (throwaway) | `c36e37d` | failed | 47 s | `lint:k8s` | — | AC-K-11.2: readiness probe removed; all other jobs passed |
+| 2026-11-07 | 3040214198 | main | `676e33d` | passed | 37 s | — | — | Merge of MR !3 (container image check); 7 `verify` jobs, `image:verify` runs only in MRs |
+| 2026-11-07 | 3040240061 | MR !8 | `e648390` | passed | 102 s | — | — | Terraform `foundation` + `lint:terraform` (job 17833109157, 28 s): valid, tflint clean, Trivy 0 misconfigurations |
+| 2026-11-07 | 3040242794 | branch (throwaway) | `bbb1990` | failed | 41 s | `lint:terraform` | — | AC-T-09.2: publicly readable bucket → Trivy `GCP-0001 (HIGH)` |
+| 2026-11-07 | 3040242799 | branch (throwaway) | `d1f1944` | failed | 40 s | `lint:terraform` | — | AC-T-09.2: misformatted `versions.tf` → `terraform fmt -check` exit 3 |
+| 2026-11-07 | 3040282470 | MR !8 | `c901591` | passed | 109 s | — | — | Budget measures usage before credits |
+| 2026-11-07 | 3040287677 | MR !8 | `46e38ff` | passed | 100 s | — | — | Project lookup deferred until the APIs are enabled |
+| 2026-11-07 | 3040295129 | MR !8 | `0874702` | passed | 101 s | — | — | Artifact Registry cleanup policies active |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -54,6 +61,14 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-K-09.1 | Local, 2026-11-07: `kustomize edit set image bitecheck=<repo>@sha256:…` in a temporary copy of each overlay; `diff` of the render before and after shows only the Deployment's `image` line changed (staging and production) | Passed |
 | AC-K-11.1 | Branch pipeline 3040198570, job `lint:k8s` 17832880711 passed (both overlays valid, security and probe checks passed). On `main`: after the merge | Passed on the branch; `main` pending |
 | AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
+| AC-T-01.1 *(manual)* | 2026-11-07, `bootstrap_state.sh` → `gcloud storage buckets describe gs://bitecheck-iu-tfstate`: `location: EUROPE-WEST3`, `versioning_enabled: true`, `public_access_prevention: enforced`, `uniform_bucket_level_access: true`, lifecycle rule `isLive: false, numNewerVersions: 10` | Passed |
+| AC-T-01.2 *(manual)* | Second run of the script: `gs://bitecheck-iu-tfstate already exists, nothing to change`, settings unchanged | Passed |
+| AC-T-08.1 *(manual)* | `foundation` only (T1): `terraform apply tfplan` → `Apply complete! Resources: 19 added, 0 changed, 0 destroyed.` in 112 s (the 8 APIs took 74 s). First plan attempt failed on the fresh project (DR-049). `platform`: T2 | Foundation passed; platform pending (T2) |
+| AC-T-08.2 *(manual)* | `foundation`: `terraform plan -detailed-exitcode` after the apply → exit 0, `No changes. Your infrastructure matches the configuration.`; again after the cleanup-policy change (`0 added, 1 changed, 0 destroyed`) → `No changes.` | Foundation passed; platform pending (T2) |
+| AC-T-08.5 *(manual)* | `gcloud storage ls --all-versions gs://bitecheck-iu-tfstate/foundation/` lists 3 generations of `default.tfstate` after the first apply | Passed (foundation); re-check with `platform` in T2 |
+| AC-T-08.6 *(manual)* | `gcloud iam service-accounts keys list --managed-by=user` → 0 keys for `bitecheck-ci-publisher` and `bitecheck-ci-deployer` (node service account: T2) | Passed for the CI service accounts |
+| AC-T-09.1 | `lint:terraform` passed in MR !8 pipelines 3040240061, 3040282470, 3040287677, 3040295129. On `main`: after the merge | Passed in MR; `main` pending |
+| AC-T-09.2 | Pipeline 3040242794, job `lint:terraform` 17833127130 failed: `GCP-0001 (HIGH): Bucket allows public access.` (bucket with an `allUsers` reader binding). Pipeline 3040242799, job 17833127181 failed: `terraform fmt -check` diff for `versions.tf`, exit code 3. All other jobs passed in both; not merged, branches deleted | Passed |
 
 ## Table 3 — DORA-style metrics
 

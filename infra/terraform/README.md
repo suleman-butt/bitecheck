@@ -78,6 +78,15 @@ Copy the outputs into GitLab → *Settings → CI/CD → Variables*. Mark every 
 - After the merge, run `terraform plan` and `terraform apply` locally from `main`.
 - A `plan` without code changes must report `No changes.`; anything else is drift from a manual change, and `apply` restores the declared state.
 
+## Teardown
+
+After the assessment:
+
+1. `terraform destroy` in `platform` (the billable part).
+2. Remove the two DNS records at Cloudflare.
+3. Optionally `terraform destroy` in `foundation` (almost free; the registry holds the images).
+4. To remove everything, including the state bucket: Google Cloud console → *IAM & Admin → Settings → Shut down* for the project.
+
 ## Security rules
 
 - No service-account keys (`google_service_account_key` is never used) and no secrets in variables, outputs or state.
