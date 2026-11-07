@@ -221,3 +221,34 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **AC-CI-03.2** (failed `verify` job → no `build` job): needs the `build` stage of M8.
 - **AC-CI-03.1** / **AC-CI-04.1** screenshots (pipeline graph, MR test and coverage widget): by the owner.
 - Coverage and pipeline badges in the README: M11 (SPEC-02 §12).
+
+---
+
+## M8 — Container image build, smoke test and scan in merge requests (SPEC-02, 2026-11-07)
+
+### What was done
+- New `build` stage with `image:verify`, only in merge-request pipelines: Docker-in-Docker with TLS (`docker:29.9.2-cli` + `docker:29.9.2-dind`, DR-032), `needs` on all seven `verify` jobs (without their artifacts), `timeout: 20m`, Trivy database cache, `reports/trivy-report.json` kept 30 days and uploaded also on failure.
+- `ci/build_and_test_image.sh`: build with `APP_VERSION` from `VERSION`, `GIT_COMMIT_SHA=$CI_COMMIT_SHA`, `BUILD_TIME` (UTC) and `SOURCE_URL=$CI_PROJECT_URL` (fills the OCI labels), prints the labels, size check (sum of uncompressed layers ≤ 200,000,000 bytes), container smoke test, Trivy scan (full JSON report, then gate on fixable HIGH/CRITICAL, DR-033). `PUSH=true` is rejected until publishing is added.
+- `ci/container_smoke_test.sh`: the seven checks of SPEC-02 §8.2, reported one by one, container logs on failure, container always removed (DR-035).
+- `Dockerfile`: runtime stage installs Debian security updates (DR-034). `.trivyignore` (empty, with the rules as a comment). `.dockerignore`: CI files and caches excluded from the build context.
+- Decision records DR-032 (Docker-in-Docker vs Kaniko vs Buildah), DR-033 (vulnerability policy), DR-034 (security updates in the image), DR-035 (smoke test details); DR-031 extended with Docker, Trivy and the Alpine packages.
+
+### Verification
+- **Pipeline(s):** MR !3 [3040122460](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040122460) — 8 jobs green; `image:verify` (job 17832449961): image 139,815,606 bytes, all 7 smoke checks `PASS` (ready after about 1 s), Trivy gate passed. Negative tests: [3040190597](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040190597) (root user), [3040126171](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040126171) (old base image), [3040125624](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040125624) (lint failure stops the build). Details in `docs/PIPELINE_EVIDENCE.md`.
+- **Durations:** MR pipeline 112 s wall-clock with `image:verify` (75 s of it); target ≤ 8 min. No `main` pipeline change in this milestone (`image:verify` runs only in MRs).
+- **Compute minutes used:** about 21 (1,264 s of job time in the eight M8 pipelines, read from the API).
+- Locally: shellcheck 0.11.0 clean on all `ci/*.sh`, YAML parsed, 197 tests passed. Docker Desktop was not running, so the container steps ran for the first time in CI.
+
+### Problems and workarounds
+- **The Trivy gate failed on the first run** (pipeline 3040119664): two fixable HIGH vulnerabilities in `zlib1g` of the base image, which had not yet been rebuilt with Debian's fix. Build, size check and all smoke checks had passed. Fixed in the image (DR-034), not ignored.
+- **Root user was caught earlier than planned.** The first AC-CI-08.2 attempt (pipeline 3040125529) never reached `image:verify`: hadolint failed with `DL3002 Last USER should not be root`, and the static test `test_nfr_c2_runs_as_uid_10001` had to be weakened on the throwaway branch as well. To prove the container check itself, the branch also silenced hadolint inline; then the smoke test failed with `FAIL process runs as UID 0, expected 10001`. Finding for the report: three independent layers (unit test, linter, running container) catch this mistake.
+- **Old base image:** the throwaway branch used `python:3.12.0-slim` (Debian 12.2) *without* the new security-update step, because that step would have patched most findings. Trivy reported 94 fixable HIGH/CRITICAL in Debian packages (81 HIGH, 13 CRITICAL) plus 3 in Python packages. A first push of this branch still contained the update step by mistake; its pipeline (3040125580) was cancelled automatically when the corrected commit was pushed.
+- **Negative tests need MRs:** `image:verify` runs only in MR pipelines, so the throwaway branches were pushed as draft MRs (!4, !5, !6). The branches were deleted afterwards; the MRs have to be closed by the owner (the CLI token is read-only).
+- **API rate limit:** polling the GitLab API without a token hit the per-IP limit for unauthenticated traffic (HTTP 429) for over an hour. The owner created a read-only (`read_api`) token for `glab`; job logs are also readable through `…/-/jobs/<id>/raw` without a token.
+- **Shared working folder:** a second session (Kubernetes manifests) worked in the same checkout at the same time. One of my git commands ran on its branch after a failed branch switch and swept its uncommitted changes into a wrongly labelled commit. Nothing was lost or pushed; the commit was undone, its changes restored as uncommitted, and this milestone continued in a separate git worktree. Lesson: parallel sessions need separate worktrees, and command chains must stop when a branch switch fails.
+- **Image size differs from M5:** 139.8 MB in CI vs. 156.5 MB on Docker Desktop (DR-035).
+
+### Open points
+- **AC-CI-01.2** (an MR with a failed pipeline cannot be merged): demo D2.
+- Pipeline graph screenshot for MRs (`pipeline-graph-mr.png`): by the owner, now possible with both stages.
+- Close MRs !4, !5, !6 (owner).
