@@ -8,6 +8,9 @@ resource "google_billing_budget" "bitecheck" {
 
   budget_filter {
     projects = ["projects/${data.google_project.this.number}"]
+    # Measure usage before credits: with free-trial credits the net cost stays
+    # at zero and the alerts would never fire (DR-051).
+    credit_types_treatment = "EXCLUDE_ALL_CREDITS"
   }
 
   amount {

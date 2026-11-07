@@ -5,7 +5,7 @@ gitlab_project_id = "88222865"
 # Optional: create the budget with Terraform (needs Billing Account Administrator
 # or Costs Manager on the billing account). Leave empty to set it in the console.
 billing_account_id = ""
-budget_amount_eur  = 30
+budget_amount_eur  = 50
 
 # Set to false after the first plan/apply has been reviewed (DR-048).
 cleanup_policy_dry_run = true
