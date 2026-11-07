@@ -1,8 +1,8 @@
 # BiteCheck CI/CD pipeline (SPEC-02).
 # verify: quality and security gate, incl. Kubernetes manifest and Terraform validation.
-# build: container image build, smoke test
-# and scan. Publish, deploy and release stages follow. All images and tools
-# are pinned (see DR-031).
+# build: container image build, smoke test and scan (MRs); on main also the push
+# to Artifact Registry. release: SemVer tag on the existing image. Deploy stages
+# follow. All images and tools are pinned (see DR-031).
 
 workflow:
   rules:
@@ -15,11 +15,13 @@ workflow:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     # Feature branch without an MR: verify stage only.
     - if: $CI_COMMIT_BRANCH
-    # Tag pipelines (release:retag) are added in M9.
+    # Release tags (protected, v*): release:retag only.
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 stages:
   - verify
   - build
+  - release
 
 variables:
   PYTHON_IMAGE: python:3.12.16-slim
@@ -30,9 +32,18 @@ variables:
   TRIVY_VERSION: "0.76.1"
   # sha256 of trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz from the release's checksums file.
   TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+  GCLOUD_VERSION: "590.0.1"
 
 default:
   interruptible: true
+
+# verify jobs run in MR, main and branch pipelines, not in tag pipelines.
+.verify:
+  stage: verify
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: on_success
 
 .python:
   image: $PYTHON_IMAGE
@@ -45,8 +56,7 @@ default:
       - .cache/pip
 
 lint:python:
-  extends: .python
-  stage: verify
+  extends: [.python, .verify]
   timeout: 10m
   script:
     # Same ruff version as requirements-dev.txt (single source of the pin).
@@ -56,7 +66,7 @@ lint:python:
     - ruff format --check .
 
 lint:dockerfile:
-  stage: verify
+  extends: .verify
   image: hadolint/hadolint:v2.15.1-debian
   timeout: 5m
   script:
@@ -64,7 +74,7 @@ lint:dockerfile:
     - hadolint Dockerfile
 
 lint:shell:
-  stage: verify
+  extends: .verify
   image: koalaman/shellcheck-alpine:v0.11.0
   timeout: 5m
   script:
@@ -76,15 +86,14 @@ lint:shell:
     - shellcheck $files
 
 check:version:
-  stage: verify
+  extends: .verify
   image: $PYTHON_IMAGE
   timeout: 5m
   script:
     - bash ci/check_version.sh
 
 test:pytest:
-  extends: .python
-  stage: verify
+  extends: [.python, .verify]
   timeout: 15m
   script:
     - pip install -r requirements-dev.txt
@@ -103,8 +112,7 @@ test:pytest:
         path: reports/coverage.xml
 
 security:dependencies:
-  extends: .python
-  stage: verify
+  extends: [.python, .verify]
   timeout: 10m
   script:
     - pip install pip-audit==2.10.1
@@ -112,7 +120,7 @@ security:dependencies:
     - pip-audit --progress-spinner off --desc on -r requirements.txt
 
 security:secrets:
-  stage: verify
+  extends: .verify
   image:
     name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
@@ -128,7 +136,7 @@ security:secrets:
     - gitleaks git --log-opts="HEAD" --redact --verbose --no-banner .
 
 lint:k8s:
-  stage: verify
+  extends: .verify
   image: alpine:3.24.3
   timeout: 5m
   variables:
@@ -154,7 +162,7 @@ lint:k8s:
     - bash ci/validate_k8s.sh
 
 lint:terraform:
-  stage: verify
+  extends: .verify
   image:
     name: hashicorp/terraform:1.16.7
     entrypoint: [""]
@@ -204,15 +212,15 @@ lint:terraform:
     # Misconfigurations: fail on HIGH/CRITICAL; accepted findings are suppressed inline (DR-053).
     - trivy config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
 
-image:verify:
+# Shared by image:verify (MRs, no push) and image:publish (main, push).
+.image_build:
   stage: build
-  image: docker:${DOCKER_VERSION}-cli
   services:
     - name: docker:${DOCKER_VERSION}-dind
       alias: docker
   timeout: 20m
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  # All verify jobs except lint:terraform: an infrastructure lint failure does not
+  # block an application build (DR-053).
   needs:
     - job: lint:python
       artifacts: false
@@ -241,6 +249,12 @@ image:verify:
     key: trivy-db-$TRIVY_VERSION
     paths:
       - .cache/trivy
+
+image:verify:
+  extends: .image_build
+  image: docker:${DOCKER_VERSION}-cli
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   before_script:
     # Tools for the scripts, from the Alpine release of the pinned docker image (DR-031).
     - apk add --no-cache bash~5.3 curl~8.23 jq~1.8
@@ -257,3 +271,53 @@ image:verify:
     expire_in: 30 days
     paths:
       - reports/trivy-report.json
+
+# Build once per commit on main: the same checks as image:verify, then push. Only
+# protected refs get the GCP_* variables and a token that Google accepts (DR-047).
+image:publish:
+  extends: .image_build
+  image: google/cloud-sdk:${GCLOUD_VERSION}-alpine
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://gitlab.com
+  variables:
+    IMAGE_REPO: ${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/bitecheck/bitecheck
+  before_script:
+    # gcloud comes with the image (bash, curl included); docker CLI and jq from its Alpine release (DR-031).
+    - apk add --no-cache docker-cli~29.5 jq~1.8
+    - wget -q -O /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+    - echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
+    - tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
+    - for i in $(seq 1 30); do docker info > /dev/null 2>&1 && break; sleep 1; done
+    - docker version
+    - gcloud version
+  script:
+    - PUSH=true ci/build_and_test_image.sh
+  artifacts:
+    when: always
+    # build.env is kept 90 days so that GitLab's "Re-deploy" can reuse it (SPEC-02 §10.5).
+    expire_in: 90 days
+    paths:
+      - reports/trivy-report.json
+    reports:
+      dotenv: build.env
+
+# Adds the SemVer tag to the image a main pipeline built for this commit. No rebuild.
+release:retag:
+  stage: release
+  image: google/cloud-sdk:${GCLOUD_VERSION}-alpine
+  timeout: 10m
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+  needs: []
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://gitlab.com
+  variables:
+    IMAGE_REPO: ${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/bitecheck/bitecheck
+  script:
+    - gcloud version
+    - bash ci/retag_release.sh
