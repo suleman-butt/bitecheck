@@ -167,7 +167,7 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 
 ## CI/CD
 
-Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) is being built up step by step; the deployment part (build, publish, staging, production) follows. Current state:
+Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) is being built up step by step; the deployment to staging and production follows. Current state:
 
 | Stage | Job | Runs |
 |---|---|---|
@@ -180,8 +180,10 @@ Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`
 | `verify` | `security:secrets` | `gitleaks` over the full history of the commit (fails on findings) |
 | `verify` | `lint:k8s` | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
 | `build` | `image:verify` (merge requests) | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
+| `build` | `image:publish` (`main`) | the same checks, then keyless login (Workload Identity Federation) and push to Artifact Registry as `<short SHA>`; digest saved in `build.env` |
+| `release` | `release:retag` (tags `v*`) | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
 
-Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `image:verify` starts only after every `verify` job has passed. `VERSION` is the single source of the application version.
+Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `image:verify` and `image:publish` start only after every `verify` job except `lint:terraform` has passed. Each commit on `main` is built once; deployments will use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
 
 **Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
 

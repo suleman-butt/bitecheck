@@ -36,6 +36,13 @@ Newest at the bottom.
 | 2026-11-07 | 3040282470 | MR !8 | `c901591` | passed | 109 s | — | — | Budget measures usage before credits |
 | 2026-11-07 | 3040287677 | MR !8 | `46e38ff` | passed | 100 s | — | — | Project lookup deferred until the APIs are enabled |
 | 2026-11-07 | 3040295129 | MR !8 | `0874702` | passed | 101 s | — | — | Artifact Registry cleanup policies active |
+| 2026-11-07 | 3040300705 | MR !8 | `5282347` | passed | — | — | — | T1 documentation |
+| 2026-11-07 | 3040306665 | main | `b92eded` | passed | 42 s | — | — | Merge of MR !8; 9 `verify` jobs incl. `lint:terraform` (job 17833483112) |
+| 2026-11-07 | 3040318411 | MR !9 | `4067dc8` | passed | 107 s | — | — | `image:publish` / `release:retag` added; MR pipeline has neither (no cloud access) |
+| 2026-11-07 | 3040318592 | branch (throwaway) | `b395e2b` | passed (wrongly) | 36 s | — | — | AC-CI-07.3 first attempt: Google rejected the token, but the login helper continued; job green (DR-055) |
+| 2026-11-07 | 3040320949 | MR !9 | `8b2499a` | passed | 111 s | — | — | Login helper fails on its own |
+| 2026-11-07 | 3040320963 | branch (throwaway) | `43c4c71` | failed | 36 s | `wif:unprotected-probe` | — | AC-CI-07.3: `rejected by the attribute condition`, job failed |
+| 2026-11-07 | 3040325352 | main | `30d10a6` | passed | 128 s | — | — (pushed to Artifact Registry) | Merge of MR !9; `image:publish` (job 17833594489, 100 s) pushed `bitecheck:30d10a69` = `sha256:865ddea0…12ab` |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -46,7 +53,7 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-01.1 *(manual)* | `git push origin ci/m7-quality-gate:main` → `remote: GitLab: You are not allowed to push code to protected branches on this project.` `! [remote rejected] … (pre-receive hook declined)` (2026-10-28). Screenshot: `ac-ci-01-1-push-rejected.png` (owner) | Passed |
 | AC-CI-01.2 *(manual)* | Demo D2 | Pending (after M8) |
 | AC-CI-02.1 | MR !1 opened → only pipeline 3001174992 (`merge_request_event`); a later push to the MR branch → only 3001185087, no `push` pipeline for `ci/m7-quality-gate` | Passed |
-| AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing | Passed (re-check when publishing is added) |
+| AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing. With publishing added: MR !9 pipelines 3040318411 and 3040320949 contain neither `image:publish` nor `release:retag` (the only jobs with `id_tokens`) | Passed |
 | AC-CI-03.1 | Pipeline graph screenshot | Pending (needs all stages) |
 | AC-CI-03.2 | Pipeline 3040125624 (MR !6): `lint:python` 17832469488 failed (ruff format), `image:verify` 17832469495 **skipped**. Also 3040125529: `lint:dockerfile` failed → `image:verify` skipped | Passed |
 | AC-CI-04.1 | Pipeline 3001174992: test report summary 197 tests / 197 passed, coverage 99.50 % (pipeline and job `test:pytest` 17555127817). MR widget screenshot: `ac-ci-04-1-mr-tests-coverage.png` (owner) | Passed (API); screenshot by owner |
@@ -54,6 +61,10 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-05.1 | `main` pipeline 3001195401: `lint:python` 17555265792, `lint:dockerfile` 17555265794, `lint:shell` 17555265796 passed | Passed |
 | AC-CI-05.2 | Pipeline 3001185241, job `security:dependencies` 17555195898 failed; `requirements.txt` pinned `starlette==0.47.1` (advisories fixed in 0.47.2–1.3.1, e.g. CVE-2025-54121); all other jobs passed | Passed |
 | AC-CI-05.3 | Pipeline 3001185274, job `security:secrets` 17555196222 failed on a planted, obviously fake GitLab token (`glpat-` + 20 random characters) in `fake_secret_for_ci_test.py`; all other jobs passed; branch deleted | Passed |
+| AC-CI-07.1 | `main` pipeline 3040325352, job `image:publish` 17833594489: `Workload Identity Federation: logging in as bitecheck-ci-publisher@…`, `Authenticated as …`, build + 7 smoke checks `PASS` + Trivy gate passed, `Login Succeeded`, `30d10a69: digest: sha256:865ddea026ab…12ab`; `build.env` with `IMAGE_DIGEST` / `IMAGE_REF` (dotenv artifact, expires 2027-02-05) | Passed |
+| AC-CI-07.2 *(manual)* | `gcloud iam service-accounts keys list --managed-by=user` → 0 keys for `bitecheck-ci-publisher` and `bitecheck-ci-deployer` (2026-11-07, see AC-T-08.6) | Passed |
+| AC-CI-07.3 | Throwaway branch (unprotected), temporary job `wif:unprotected-probe` with the non-secret values hard-coded (the Protected variables are absent there): pipeline 3040320963, job 17833570066 failed with `Error code unauthorized_client: The given credential is rejected by the attribute condition.` First attempt 3040318592 was rejected by Google too, but the job ended green because the helper did not stop (fixed, DR-055). Branch deleted | Passed |
+| AC-CI-07.4 | Log of `image:publish` 17833594489 searched for JWTs (`eyJ` + 10 characters), access tokens (`ya29.`), `access_token` and private keys: no match. Only `token=eyJraWQiO` appears in the runner's own artifact-upload lines, truncated by GitLab (encoded JWT header, not a secret). Probe log 17833570066: no token either | Passed |
 | AC-CI-08.1 | Pipeline 3040122460, job `image:verify` 17832449961: log shows each check — `PASS GET /health/live -> 200`, `/health/ready -> 200`, `/version -> 200, version 1.0.0, commit_sha a9f6429…`, `/api/v1/allergens -> 200, 14 items`, `/ -> 200, contains id="scan-button"`, CSP header, `process runs as UID 10001` | Passed |
 | AC-CI-08.2 | Pipeline 3040190597, job `image:verify` 17832836400 failed: `FAIL process runs as UID 0, expected 10001` (branch set `USER root`, weakened the static test and silenced hadolint inline); container logs printed. First attempt 3040125529 was already stopped by hadolint DL3002 | Passed |
 | AC-CI-08.3 | `reports/trivy-report.json` is attached to every `image:verify` job that reached the scan, also when the gate failed: 17832434002 (failed), 17832449961 (passed), 17832472544 (failed). Job 17832836400 has no report because the smoke test failed before the scan (steps run in the order of SPEC-02 §8.1) | Passed |
@@ -61,13 +72,15 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-K-09.1 | Local, 2026-11-07: `kustomize edit set image bitecheck=<repo>@sha256:…` in a temporary copy of each overlay; `diff` of the render before and after shows only the Deployment's `image` line changed (staging and production) | Passed |
 | AC-K-11.1 | Branch pipeline 3040198570, job `lint:k8s` 17832880711 passed (both overlays valid, security and probe checks passed). On `main`: after the merge | Passed on the branch; `main` pending |
 | AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
+| AC-CI-08.5 *(manual)* | `gcloud artifacts docker images list … --include-tags` → one image `sha256:865ddea0…12ab` with tag `30d10a69` (2026-11-07 17:03). `gcloud artifacts docker tags delete …:30d10a69` → `FAILED_PRECONDITION: cannot delete tag 30d10a69. The repository has enabled tag immutability`; tag unchanged | Passed |
+| AC-CI-09.1 | Needs a release tag on a commit with a published image; first with `v1.1.0` in demo D1 (DR-056) | Pending (M11) |
 | AC-T-01.1 *(manual)* | 2026-11-07, `bootstrap_state.sh` → `gcloud storage buckets describe gs://bitecheck-iu-tfstate`: `location: EUROPE-WEST3`, `versioning_enabled: true`, `public_access_prevention: enforced`, `uniform_bucket_level_access: true`, lifecycle rule `isLive: false, numNewerVersions: 10` | Passed |
 | AC-T-01.2 *(manual)* | Second run of the script: `gs://bitecheck-iu-tfstate already exists, nothing to change`, settings unchanged | Passed |
 | AC-T-08.1 *(manual)* | `foundation` only (T1): `terraform apply tfplan` → `Apply complete! Resources: 19 added, 0 changed, 0 destroyed.` in 112 s (the 8 APIs took 74 s). First plan attempt failed on the fresh project (DR-049). `platform`: T2 | Foundation passed; platform pending (T2) |
 | AC-T-08.2 *(manual)* | `foundation`: `terraform plan -detailed-exitcode` after the apply → exit 0, `No changes. Your infrastructure matches the configuration.`; again after the cleanup-policy change (`0 added, 1 changed, 0 destroyed`) → `No changes.` | Foundation passed; platform pending (T2) |
 | AC-T-08.5 *(manual)* | `gcloud storage ls --all-versions gs://bitecheck-iu-tfstate/foundation/` lists 3 generations of `default.tfstate` after the first apply | Passed (foundation); re-check with `platform` in T2 |
 | AC-T-08.6 *(manual)* | `gcloud iam service-accounts keys list --managed-by=user` → 0 keys for `bitecheck-ci-publisher` and `bitecheck-ci-deployer` (node service account: T2) | Passed for the CI service accounts |
-| AC-T-09.1 | `lint:terraform` passed in MR !8 pipelines 3040240061, 3040282470, 3040287677, 3040295129. On `main`: after the merge | Passed in MR; `main` pending |
+| AC-T-09.1 | `lint:terraform` passed in MR !8 pipelines 3040240061, 3040282470, 3040287677, 3040295129 and on `main` in pipeline 3040306665 (job 17833483112) and 3040325352 | Passed |
 | AC-T-09.2 | Pipeline 3040242794, job `lint:terraform` 17833127130 failed: `GCP-0001 (HIGH): Bucket allows public access.` (bucket with an `allUsers` reader binding). Pipeline 3040242799, job 17833127181 failed: `terraform fmt -check` diff for `versions.tf`, exit code 3. All other jobs passed in both; not merged, branches deleted | Passed |
 
 ## Table 3 — DORA-style metrics

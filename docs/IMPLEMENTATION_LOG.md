@@ -327,3 +327,37 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - GitLab CI/CD variables: the owner pastes the six `terraform output` values (all Protected); needed in M9.
 - AC-T-09.1 on `main`: after the merge of MR !8.
 - T2 (`platform`: cluster, node service account, static IPs) and the remaining parts of AC-T-08.1/08.2/08.5/08.6.
+
+---
+
+## M9 — Image publishing and release tags (SPEC-02, 2026-11-07)
+
+### What was done
+- `image:publish` (stage `build`, `main` only): same Docker-in-Docker build, size check, container smoke test and Trivy gate as `image:verify` (shared template `.image_build`), then keyless login as `bitecheck-ci-publisher` and push to `europe-west3-docker.pkg.dev/bitecheck-iu/bitecheck/bitecheck:<short SHA>`; digest from the registry into `build.env` (`dotenv`, 90 days). A retried job reuses an already published image (DR-056). `IMAGE_REPO` is derived from the Protected `GCP_*` variables.
+- `release:retag` (stage `release`, tag pipelines for `v*`): checks the tag against `VERSION`, finds `<repo>:<short SHA>` and adds the git tag (e.g. `v1.1.0`) to that digest — no rebuild (`ci/retag_release.sh`). The image tag uses the `v` prefix at the owner's request (DR-056).
+- `ci/gcp_auth.sh`: shared Workload Identity Federation login with `id_tokens`, credentials in a private temporary directory, docker login with a short-lived access token (DR-055).
+- `workflow:rules` accept tag pipelines for `v*`; all `verify` jobs share a `.verify` template that keeps them out of tag pipelines.
+- Decision records DR-055 (publishing details) and DR-056 (build once, deploy by digest); DR-031 extended.
+
+### Verification
+- **Pipeline(s):** MR !9 [3040318411](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040318411) and [3040320949](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040320949) (no publish job in MRs); `main` [3040325352](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040325352): `image:publish` (job 17833594489) authenticated without a key, passed all checks and pushed `bitecheck:30d10a69` = `sha256:865ddea026ab9864e03bb68e2bf5bcfb3ef291b3e1ce01db4489623701da12ab` (AC-CI-07.1). Throwaway probe from an unprotected branch: [3040320963](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3040320963), rejected `by the attribute condition` (AC-CI-07.3).
+- **Registry (AC-CI-08.5):** one image with tag `30d10a69`, 48.7 MB compressed (console); deleting the tag was refused: `FAILED_PRECONDITION: cannot delete tag 30d10a69. The repository has enabled tag immutability`.
+- **No secrets in logs (AC-CI-07.4):** publish and probe logs searched for JWTs, access tokens and keys: none.
+- **No keys (AC-CI-07.2):** 0 user-managed keys on both CI service accounts.
+- **Durations:** MR pipeline 107–111 s; `main` pipeline 128 s, of which `image:publish` 100 s (target up to the staging smoke test: 12 min).
+- **Compute minutes used:** about 20 (1,206 s of job time in the five M9 pipelines, read from the API).
+- shellcheck clean (with `-x` for the sourced helper); YAML structure checked locally.
+
+### Problems and workarounds
+- **The first unprotected-branch probe passed.** Google rejected the token correctly (`unauthorized_client: The given credential is rejected by the attribute condition`), but `gcp_login` did not stop: the probe called it without `set -e`, so the job ended green (pipeline 3040318592). Every step of the helper now returns non-zero by itself, and the actual token exchange (`gcloud auth print-access-token`) runs before anything else uses the credentials. The second probe failed as intended. The real scripts use `set -euo pipefail` and would have stopped anyway, but the helper must not depend on that. Note: `gcloud auth login --cred-file` prints "Authenticated with external account credentials" without contacting Google, which makes such a log look like a success.
+- **AC-CI-07.3 needed hard-coded values:** on an unprotected branch the Protected `GCP_*` variables are not available, so a probe using them would fail for the wrong reason. The throwaway job hard-coded the (non-secret) provider and service account to reach the real token exchange.
+- **AC-CI-09.1 cannot be shown yet:** `v1.0.0` is on a commit from before the pipeline (no image). The owner decided against tagging the current image by hand; the first retag is `v1.1.0` in M11 (DR-056).
+- **Image tag format:** changed from the spec's bare version to the git tag (`v1.1.0`) at the owner's request, to match the owner's other registry.
+- **`glab ci lint` was not possible** with the read-only token (`insufficient_scope`); the pipeline structure was checked with PyYAML instead, and the MR pipeline validated it on GitLab.
+- **A push hung** for over two minutes once (no output); it was stopped and repeated with a timeout, which went through at once.
+- **Local tooling:** the scratch Python environment had been partly cleaned up by Windows (broken `yaml`, missing `pip`); a fresh one was created.
+
+### Open points
+- AC-CI-09.1 with `v1.1.0` (M11, demo D1).
+- `release:retag` has not run yet; its first run is part of D1.
+- Next in the overall order: SPEC-04 T2 (`platform`: GKE cluster, node service account, static IPs).
