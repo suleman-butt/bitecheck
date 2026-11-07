@@ -120,7 +120,7 @@ prints `10001` (non-root), and the container also runs with a read-only root fil
 docker run --rm --read-only --tmpfs /tmp -p 8080:8080 bitecheck:local
 ```
 
-Image facts: multi-stage build on `python:3.12-slim`, about 157 MB uncompressed (about 53 MB compressed), runs as UID/GID 10001, Uvicorn is PID 1 and shuts down gracefully on `SIGTERM`, no Docker `HEALTHCHECK` (Kubernetes probes are used).
+Image facts: multi-stage build on `python:3.12-slim` with current Debian security updates, about 140–157 MB uncompressed depending on the Docker storage back-end (about 53 MB compressed), runs as UID/GID 10001, Uvicorn is PID 1 and shuts down gracefully on `SIGTERM`, no Docker `HEALTHCHECK` (Kubernetes probes are used).
 
 > On Windows, run Docker commands in PowerShell or WSL2, not Git Bash: Git Bash rewrites `/tmp` into a Windows path.
 
@@ -178,8 +178,19 @@ Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`
 | `verify` | `test:pytest` | test command above; test report and coverage shown on the merge request; fails below 85 % |
 | `verify` | `security:dependencies` | `pip-audit -r requirements.txt` (fails on known vulnerabilities) |
 | `verify` | `security:secrets` | `gitleaks` over the full history of the commit (fails on findings) |
+| `build` | `image:verify` (merge requests) | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
 
-Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `VERSION` is the single source of the application version.
+Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `image:verify` starts only after every `verify` job has passed. `VERSION` is the single source of the application version.
+
+**Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
+
+```bash
+EXPECTED_VERSION=1.0.0 EXPECTED_COMMIT_SHA=abc1234 ci/container_smoke_test.sh bitecheck:local
+```
+
+(for an image built with those two build args).
+
+**Vulnerability policy:** Trivy fails the job on `HIGH` or `CRITICAL` vulnerabilities that have a fix available; the full report (all severities) is kept as a job artifact. Exceptions go into `.trivyignore` only with the CVE, a reason, a review date and a decision record. The runtime image installs current Debian security updates, so fixes are not delayed until the base image is rebuilt.
 
 GitLab project settings:
 

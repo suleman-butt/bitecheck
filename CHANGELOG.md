@@ -8,6 +8,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ### Added
 - GitLab CI pipeline with quality and security gates (CI-04, CI-05): `verify` stage with ruff lint and format check, hadolint, shellcheck, VERSION/CHANGELOG check, pytest with JUnit and Cobertura reports and the 85 % coverage threshold, pip-audit on runtime dependencies and gitleaks secret scan; merge-request, `main` and branch pipelines without duplicates (SPEC-02 M7).
 - `VERSION` file (single source of the application version) and `ci/check_version.sh`.
+- Container image check in merge requests (`image:verify`, Docker-in-Docker): build with version, commit and build time, 200 MB size limit, smoke test of the running read-only container (`ci/container_smoke_test.sh`) and Trivy vulnerability scan that fails on fixable HIGH/CRITICAL findings, with the full report as artifact (`ci/build_and_test_image.sh`, empty `.trivyignore`).
+
+### Security
+- The runtime image installs the Debian security updates released after the base image was built (fixes CVE-2026-76844 and CVE-2026-85091 in `zlib1g`).
 
 ## [1.0.0] - 2026-10-28
 
