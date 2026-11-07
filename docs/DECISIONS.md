@@ -543,3 +543,19 @@ Status is `Accepted` unless marked otherwise.
   - Tag pipelines run only `release:retag`; the `verify` jobs are excluded there (SPEC-02 §5.2), because the commit was verified on `main` already.
   - **AC-CI-09.1 is shown with the next release.** `v1.0.0` points to a commit from before the pipeline existed (no image, no `VERSION` file), and moving a published release tag would be wrong. The owner decided not to tag the current image (application version 1.0.0, but built from a later commit with CI and Dockerfile changes) by hand. The first real retag is `v1.1.0` in demo D1 (M11).
 - **Consequences:** The image that passed the checks is the image that runs. Immutability was proven once against the registry (`cannot delete tag 30d10a69. The repository has enabled tag immutability`, AC-CI-08.5).
+
+## DR-057 — Shorter namespace, host and IP names for the environments
+
+- **Date:** 2026-11-07 · **Milestone:** before T2 · **Status:** Accepted
+- **Context:** SPEC-02 §10.2 and SPEC-03 name the namespaces `bitecheck-staging` / `bitecheck-production`, the staging host `bitecheck-staging.sulemanb.com` and the static IPs `bitecheck-staging-ip` / `bitecheck-production-ip`. The owner prefers the shorter forms. Nothing of this existed in the cloud or DNS yet (no cluster, no IPs, no records), so the change costs nothing.
+- **Decision:**
+  | Item | Spec name | Used name |
+  |---|---|---|
+  | Staging namespace | `bitecheck-staging` | `bitecheck-stage` |
+  | Production namespace | `bitecheck-production` | `bitecheck-prod` |
+  | Staging URL | `https://bitecheck-staging.sulemanb.com` | `https://bitecheck-stage.sulemanb.com` |
+  | Production URL | `https://bitecheck.sulemanb.com` | unchanged |
+  | Static IPs | `bitecheck-staging-ip` / `bitecheck-production-ip` | `bitecheck-stage-ip` / `bitecheck-prod-ip` |
+
+  Unchanged on purpose: `APP_ENV` stays `staging` / `production` (the application only accepts these values, and `/version` reports them), as do the GitLab environment names, the namespace label `environment`, the overlay folders `k8s/overlays/staging|production` and the job names (`deploy:staging`, …).
+- **Consequences:** The pipeline contract of SPEC-02 §10.2 is followed with these names; the deploy jobs (M10) use `bitecheck-stage` / `bitecheck-prod`, the `platform` module (T2) creates the two IPs under the new names, and the Cloudflare record for staging is `bitecheck-stage`. The K1 implementation log entry keeps the original names, because it records what was built at that time.

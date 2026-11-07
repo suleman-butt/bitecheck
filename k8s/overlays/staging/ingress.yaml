@@ -6,12 +6,12 @@ metadata:
     # GKE still uses the annotation, not spec.ingressClassName, for the external
     # Application Load Balancer.
     kubernetes.io/ingress.class: "gce"
-    kubernetes.io/ingress.global-static-ip-name: bitecheck-staging-ip
+    kubernetes.io/ingress.global-static-ip-name: bitecheck-stage-ip
     networking.gke.io/managed-certificates: bitecheck
     networking.gke.io/v1beta1.FrontendConfig: bitecheck
 spec:
   rules:
-    - host: bitecheck-staging.sulemanb.com
+    - host: bitecheck-stage.sulemanb.com
       http:
         paths:
           - path: /
