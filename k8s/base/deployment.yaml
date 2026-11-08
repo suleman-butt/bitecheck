@@ -29,8 +29,9 @@ spec:
     spec:
       serviceAccountName: bitecheck
       automountServiceAccountToken: false
-      # > preStop (5 s) + Uvicorn graceful shutdown (10 s).
-      terminationGracePeriodSeconds: 30
+      # > preStop (5 s) + Uvicorn graceful shutdown (10 s). 25 s is the maximum
+      # Autopilot allows for Spot Pods (staging); same value in both overlays (DR-062).
+      terminationGracePeriodSeconds: 25
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -71,13 +72,20 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 3
-          # Never depends on Open Food Facts (DR-002). No startup probe: the app
-          # is ready in under 5 s.
+          # At 250m CPU the app needs 10-40 s to start on GKE (DR-062). Liveness
+          # and readiness only begin after this probe has passed once (max 90 s).
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 45
+          # Never depends on Open Food Facts (DR-002).
           livenessProbe:
             httpGet:
               path: /health/live
               port: http
-            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
