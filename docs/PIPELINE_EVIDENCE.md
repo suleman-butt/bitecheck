@@ -64,6 +64,9 @@ Newest at the bottom.
 | 2026-11-08 | 3042161705 | branch | `ed9b95c` | passed | 36 s | — | — | New stages `validate`/`lint`/`security`/`test`: all 9 jobs started at 15:43:23 |
 | 2026-11-08 | 3042166036 | MR !16 | `ed9b95c` | passed | 99 s | — | — | Deploy jobs (M10); `image:verify` 63 s; no deploy jobs in MR pipelines |
 | 2026-11-08 | 3042168360 | main | `78dadd1` | passed | 412 s (incl. waiting for the manual click) | — | **staging**, **production** | Merge of MR !16; first pipeline deployment. `image:publish` 105 s, `deploy:staging` 116 s, `smoke:staging` 12 s (staging verified 4 min 32 s after the pipeline started); `deploy:production` started by hand 15:57:12, 134 s; `smoke:production` 12 s |
+| 2026-11-08 | 3042182760 | branch | `b31a284` | passed | 39 s | — | — | M10 evidence |
+| 2026-11-08 | 3042186739 | MR !17 | `b31a284` | passed | 107 s | — | — | M10 evidence |
+| 2026-11-08 | 3042193118 | main | `ec9b8f8` | blocked (production not started) | 277 s to `smoke:staging` | — | **staging** | Merge of MR !17 (docs only): published and deployed to staging automatically; production left on `78dadd1` on purpose |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -75,7 +78,7 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-01.2 *(manual)* | Demo D2 | Pending (after M8) |
 | AC-CI-02.1 | MR !1 opened → only pipeline 3001174992 (`merge_request_event`); a later push to the MR branch → only 3001185087, no `push` pipeline for `ci/m7-quality-gate` | Passed |
 | AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing. With publishing added: MR !9 pipelines 3040318411 and 3040320949 contain neither `image:publish` nor `release:retag` (the only jobs with `id_tokens`) | Passed |
-| AC-CI-03.1 | Stages in the pipeline graph: `validate`, `lint`, `security`, `test`, `build`, `staging`, `production` (`release` in tag pipelines), pipeline 3042168360; order changed on purpose (DR-065). Screenshot by owner | Passed (screenshot by owner) |
+| AC-CI-03.1 | Stages in the pipeline graph: `lint-test-security`, `build`, `staging`, `production` (`release` in tag pipelines); the spec's single `verify` stage under a descriptive name, after a short-lived layout with four gate stages (pipelines 3042161705–3042193118, DR-065). Screenshot by owner | Passed (screenshot by owner) |
 | AC-CI-03.2 | Pipeline 3040125624 (MR !6): `lint:python` 17832469488 failed (ruff format), `image:verify` 17832469495 **skipped**. Also 3040125529: `lint:dockerfile` failed → `image:verify` skipped | Passed |
 | AC-CI-04.1 | Pipeline 3001174992: test report summary 197 tests / 197 passed, coverage 99.50 % (pipeline and job `test:pytest` 17555127817). MR widget screenshot: `ac-ci-04-1-mr-tests-coverage.png` (owner) | Passed (API); screenshot by owner |
 | AC-CI-04.2 | Pipeline 3001185221, job `test:pytest` 17555195665 failed: coverage 69.73 % (branch deleted `tests/api/` and `tests/unit/test_off_client.py`); all other jobs passed | Passed |

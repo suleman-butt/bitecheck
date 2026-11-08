@@ -472,7 +472,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 ### What was done
 - Deployment jobs in `.gitlab-ci.yml` (DR-066): `deploy:staging` and `smoke:staging` (automatic on `main`), `deploy:production` (manual, needs `smoke:staging`, pipeline *blocked* until started) and `smoke:production`, manual `rollback:staging` / `rollback:production`; GitLab environments `staging` / `production` with URL and tier; `resource_group` per environment.
 - `ci/deploy.sh` (dry run, apply by digest, change-cause, rollout status, automatic undo with diagnostics, images of both namespaces), `ci/smoke_test.sh` (HTTPS checks with retry), `ci/rollback.sh`, `ci/k8s_env.sh` (environment → namespace, cluster login).
-- Quality gate split into the stages `validate`, `lint`, `security`, `test` at the owner's request; all jobs still start at once (DR-065).
+- Quality gate split into the stages `validate`, `lint`, `security`, `test` at the owner's request; all jobs still start at once. Because eight stages did not fit on one screen, the owner then asked for one stage again: `lint-test-security` (DR-065, follow-up MR).
 - README CI/CD section rewritten (diagram, job table, path to production, three rollback paths); DR-031 extended (kubectl 1.36.5, GKE plugin, smoke image); DR-065, DR-066.
 - GitLab CI/CD variables `STAGING_URL` and `PRODUCTION_URL` (Protected) added by the owner.
 

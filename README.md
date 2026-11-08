@@ -171,28 +171,23 @@ Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`
 
 ```mermaid
 flowchart LR
-    subgraph gate["validate · lint · security · test (in parallel)"]
-        V["check:version"]
-        L["lint:python · lint:dockerfile · lint:shell · lint:k8s · lint:terraform"]
-        S["security:dependencies · security:secrets"]
-        T["test:pytest"]
-    end
-    gate --> B["build<br/>image:verify (MR) / image:publish (main)"]
+    G["lint-test-security<br/>check:version · lint:* · test:pytest · security:*<br/>(all in parallel)"]
+    G --> B["build<br/>image:verify (MR) / image:publish (main)"]
     B --> DS["staging<br/>deploy:staging → smoke:staging"]
     DS -- "manual" --> DP["production<br/>deploy:production → smoke:production"]
 ```
 
 | Stage | Job | When | Runs |
 |---|---|---|---|
-| `validate` | `check:version` | MR, main, branch | `ci/check_version.sh`: `VERSION` is SemVer and has a `CHANGELOG.md` section |
-| `lint` | `lint:python` | MR, main, branch | `ruff check .` and `ruff format --check .` |
-| `lint` | `lint:dockerfile` | MR, main, branch | `hadolint Dockerfile` |
-| `lint` | `lint:shell` | MR, main, branch | `shellcheck` on all scripts in `ci/` and `infra/` |
-| `lint` | `lint:k8s` | MR, main, branch | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
-| `lint` | `lint:terraform` | MR, main, branch | `terraform fmt`/`validate`, tflint, Trivy misconfiguration scan (no cloud access) |
-| `security` | `security:dependencies` | MR, main, branch | `pip-audit -r requirements.txt` |
-| `security` | `security:secrets` | MR, main, branch | `gitleaks` over the full history of the commit |
-| `test` | `test:pytest` | MR, main, branch | tests with JUnit and coverage reports on the merge request; fails below 85 % |
+| `lint-test-security` | `check:version` | MR, main, branch | `ci/check_version.sh`: `VERSION` is SemVer and has a `CHANGELOG.md` section |
+| `lint-test-security` | `lint:python` | MR, main, branch | `ruff check .` and `ruff format --check .` |
+| `lint-test-security` | `lint:dockerfile` | MR, main, branch | `hadolint Dockerfile` |
+| `lint-test-security` | `lint:shell` | MR, main, branch | `shellcheck` on all scripts in `ci/` and `infra/` |
+| `lint-test-security` | `lint:k8s` | MR, main, branch | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
+| `lint-test-security` | `lint:terraform` | MR, main, branch | `terraform fmt`/`validate`, tflint, Trivy misconfiguration scan (no cloud access) |
+| `lint-test-security` | `security:dependencies` | MR, main, branch | `pip-audit -r requirements.txt` |
+| `lint-test-security` | `security:secrets` | MR, main, branch | `gitleaks` over the full history of the commit |
+| `lint-test-security` | `test:pytest` | MR, main, branch | tests with JUnit and coverage reports on the merge request; fails below 85 % |
 | `build` | `image:verify` | MR | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
 | `build` | `image:publish` | main | the same checks, then keyless login and push to Artifact Registry as `<short SHA>`; digest saved in `build.env` |
 | `staging` | `deploy:staging` | main, automatic | `ci/deploy.sh staging`: deploy the digest to `bitecheck-stage`, wait for the rollout, undo it automatically if it fails |
@@ -203,7 +198,7 @@ flowchart LR
 | `production` | `rollback:production` | main, manual | `ci/rollback.sh production`, then smoke test |
 | `release` | `release:retag` | tags `v*` | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
 
-All quality-gate jobs start at the same time; the stages only group them. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
+All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
 
 **How a change reaches production:** merge request (pipeline green, threads resolved) → merge → `main` pipeline builds and publishes the image → `deploy:staging` and `smoke:staging` run automatically → the maintainer checks staging and clicks **`deploy:production`** (the pipeline shows *blocked* until then) → `smoke:production`. For a release, the maintainer then creates the tag `v<VERSION>` on that commit.
 

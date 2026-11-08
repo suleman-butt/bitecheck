@@ -632,12 +632,12 @@ Status is `Accepted` unless marked otherwise.
 - **Alternatives (future work):** a **regional** external Application Load Balancer through the Gateway API (`gke-l7-regional-external-managed`) with a regional Certificate Manager certificate, if TLS must provably terminate in the EU region.
 - **Consequences:** Low latency for users far from Frankfurt; the decrypted request exists briefly at a Google edge location outside the region for such users. For this project's users (Germany) this is not a practical difference.
 
-## DR-065 — Pipeline stages by kind of check, jobs in parallel
+## DR-065 — One quality-gate stage `lint-test-security`, jobs in parallel
 
-- **Date:** 2026-11-08 · **Milestone:** M10 · **Status:** Accepted
-- **Context:** SPEC-02 §5.2 puts all quality-gate jobs into one `verify` stage. With nine jobs in one column, the pipeline graph does not show at a glance which kind of check failed. The owner asked for separate stages that still run in parallel.
-- **Decision:** Stages `validate` (`check:version`), `lint` (`lint:python`, `lint:dockerfile`, `lint:shell`, `lint:k8s`, `lint:terraform`), `security` (`security:dependencies`, `security:secrets`), `test` (`test:pytest`), then `build`, `staging`, `production`, `release`. Every quality-gate job has `needs: []`, so all of them start at the same moment, as before; the stages only group them in the graph. `image:verify` / `image:publish` still `need` every quality-gate job except `lint:terraform` (DR-053), so no image is built after a failed check (AC-CI-03.2 unchanged). Rollback jobs sit in the stage of their environment (`rollback:staging` in `staging`), not both in `production` as in the spec's table.
-- **Consequences:** Same duration and compute minutes as one `verify` stage; clearer graph (AC-CI-03.1 screenshot). The spec's name `verify` remains only as the job template `.verify`.
+- **Date:** 2026-11-08 · **Milestone:** M10 · **Status:** Accepted (revised the same day)
+- **Context:** SPEC-02 §5.2 puts all quality-gate jobs into one `verify` stage. The owner first asked for a stage per kind of check (`validate`, `lint`, `security`, `test`; pipelines 3042161705–3042193118). With eight stages the graph no longer fitted on one screen, so the owner asked to go back to one stage for all checks, with a name that says what it contains.
+- **Decision:** Stages `lint-test-security`, `build`, `staging`, `production` (`release` in tag pipelines). `lint-test-security` holds `check:version`, the five `lint:*` jobs, `test:pytest` and both `security:*` jobs. Every gate job has `needs: []`, so all start at once. `image:verify` / `image:publish` still `need` every gate job except `lint:terraform` (DR-053), so no image is built after a failed check (AC-CI-03.2 unchanged). Rollback jobs sit in the stage of their environment (`rollback:staging` in `staging`), not both in `production` as in the spec's table. The job template keeps the spec's name `.verify`.
+- **Consequences:** The whole path from checks to production fits on one screen (AC-CI-03.1 screenshot). The job names (`lint:*`, `test:*`, `security:*`) still show the kind of check inside the stage. Duration and compute minutes are the same in all three layouts.
 
 ## DR-066 — Deployment jobs
 
