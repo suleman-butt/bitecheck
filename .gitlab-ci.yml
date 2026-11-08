@@ -1,8 +1,12 @@
 # BiteCheck CI/CD pipeline (SPEC-02).
-# verify: quality and security gate, incl. Kubernetes manifest and Terraform validation.
-# build: container image build, smoke test and scan (MRs); on main also the push
-# to Artifact Registry. release: SemVer tag on the existing image. Deploy stages
-# follow. All images and tools are pinned (see DR-031).
+# validate, lint, security, test: the quality and security gate. All these jobs
+#   start at once (needs: []); the stages only group them in the pipeline graph (DR-065).
+# build: image build, container smoke test and scan (MRs); on main also the push
+#   to Artifact Registry.
+# staging: automatic deployment of that digest + smoke test through HTTPS.
+# production: manual deployment of the same digest after the staging smoke test.
+# release: SemVer tag on the existing image (tag pipelines).
+# All images and tools are pinned (DR-031).
 
 workflow:
   rules:
@@ -19,8 +23,13 @@ workflow:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 stages:
-  - verify
+  - validate
+  - lint
+  - security
+  - test
   - build
+  - staging
+  - production
   - release
 
 variables:
@@ -33,13 +42,18 @@ variables:
   # sha256 of trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz from the release's checksums file.
   TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
   GCLOUD_VERSION: "590.0.1"
+  ALPINE_IMAGE: alpine:3.24.3
+  KUSTOMIZE_VERSION: "5.8.3"
+  # sha256 of kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz from the release's checksums.txt.
+  KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
 
 default:
   interruptible: true
 
-# verify jobs run in MR, main and branch pipelines, not in tag pipelines.
+# Quality-gate jobs run in MR, main and branch pipelines, not in tag pipelines.
+# needs: [] starts them all at once, whatever their stage (DR-065).
 .verify:
-  stage: verify
+  needs: []
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -57,6 +71,7 @@ default:
 
 lint:python:
   extends: [.python, .verify]
+  stage: lint
   timeout: 10m
   script:
     # Same ruff version as requirements-dev.txt (single source of the pin).
@@ -67,6 +82,7 @@ lint:python:
 
 lint:dockerfile:
   extends: .verify
+  stage: lint
   image: hadolint/hadolint:v2.15.1-debian
   timeout: 5m
   script:
@@ -75,6 +91,7 @@ lint:dockerfile:
 
 lint:shell:
   extends: .verify
+  stage: lint
   image: koalaman/shellcheck-alpine:v0.11.0
   timeout: 5m
   script:
@@ -87,6 +104,7 @@ lint:shell:
 
 check:version:
   extends: .verify
+  stage: validate
   image: $PYTHON_IMAGE
   timeout: 5m
   script:
@@ -94,6 +112,7 @@ check:version:
 
 test:pytest:
   extends: [.python, .verify]
+  stage: test
   timeout: 15m
   script:
     - pip install -r requirements-dev.txt
@@ -113,6 +132,7 @@ test:pytest:
 
 security:dependencies:
   extends: [.python, .verify]
+  stage: security
   timeout: 10m
   script:
     - pip install pip-audit==2.10.1
@@ -121,6 +141,7 @@ security:dependencies:
 
 security:secrets:
   extends: .verify
+  stage: security
   image:
     name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
@@ -137,11 +158,10 @@ security:secrets:
 
 lint:k8s:
   extends: .verify
-  image: alpine:3.24.3
+  stage: lint
+  image: $ALPINE_IMAGE
   timeout: 5m
   variables:
-    KUSTOMIZE_VERSION: "5.8.3"
-    KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
     KUBECONFORM_VERSION: "0.8.0"
     KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
     YQ_VERSION: "4.54.1"
@@ -163,6 +183,7 @@ lint:k8s:
 
 lint:terraform:
   extends: .verify
+  stage: lint
   image:
     name: hashicorp/terraform:1.16.7
     entrypoint: [""]
@@ -221,8 +242,8 @@ lint:terraform:
     - name: docker:${DOCKER_VERSION}-dind
       alias: docker
   timeout: 20m
-  # All verify jobs except lint:terraform: an infrastructure lint failure does not
-  # block an application build (DR-053).
+  # All quality-gate jobs except lint:terraform: an infrastructure lint failure
+  # does not block an application build (DR-053).
   needs:
     - job: lint:python
       artifacts: false
@@ -305,6 +326,129 @@ image:publish:
       - reports/trivy-report.json
     reports:
       dotenv: build.env
+
+# ---------------------------------------------------------------------------
+# Deployment (main only). The deploy jobs log in as bitecheck-ci-deployer through
+# Workload Identity Federation and deploy IMAGE_REF (digest from build.env).
+.main_only:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+.kube:
+  image: google/cloud-sdk:${GCLOUD_VERSION}-alpine
+  interruptible: false
+  timeout: 15m
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://gitlab.com
+  variables:
+    KUBECTL_VERSION: "1.36.5"
+    # sha256 from https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256
+    KUBECTL_SHA256: 33bc88a24c3b09cf55bfd59e6ca977881b61fc3f25ab65bc80c65b430248648e
+  before_script:
+    # GKE login plugin from the pinned gcloud release; kubectl matching the cluster's
+    # minor version and kustomize as checksum-verified release binaries (DR-066).
+    - gcloud components install gke-gcloud-auth-plugin --quiet > /dev/null
+    - wget -q -O /usr/local/bin/kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+    - echo "${KUBECTL_SHA256}  /usr/local/bin/kubectl" | sha256sum -c -
+    - chmod +x /usr/local/bin/kubectl
+    - wget -q -O /tmp/kustomize.tar.gz "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${KUSTOMIZE_VERSION}/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+    - echo "${KUSTOMIZE_SHA256}  /tmp/kustomize.tar.gz" | sha256sum -c -
+    - tar -xzf /tmp/kustomize.tar.gz -C /usr/local/bin kustomize
+    - gcloud version
+    - kubectl version --client
+    - kustomize version
+
+.smoke:
+  image: $ALPINE_IMAGE
+  interruptible: false
+  timeout: 5m
+  before_script:
+    - apk add --no-cache bash~5.3 curl~8.23 jq~1.8
+
+deploy:staging:
+  extends: [.kube, .main_only]
+  stage: staging
+  needs:
+    - job: image:publish
+      artifacts: true
+  resource_group: staging
+  environment:
+    name: staging
+    url: $STAGING_URL
+    deployment_tier: staging
+  script:
+    - bash ci/deploy.sh staging
+
+smoke:staging:
+  extends: [.smoke, .main_only]
+  stage: staging
+  needs: [deploy:staging]
+  script:
+    - bash ci/smoke_test.sh "$STAGING_URL" staging "$CI_COMMIT_SHA"
+
+# Manual Kubernetes-level rollback (SPEC-02 §10.5, path 2); always available.
+rollback:staging:
+  extends: .kube
+  stage: staging
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  resource_group: staging
+  environment:
+    name: staging
+    action: access
+  script:
+    - bash ci/rollback.sh staging
+    - apk add --no-cache jq~1.8
+    - bash ci/smoke_test.sh "$STAGING_URL" staging
+
+# Continuous delivery: a person starts it; the pipeline shows "blocked" until then.
+deploy:production:
+  extends: .kube
+  stage: production
+  needs:
+    - job: image:publish
+      artifacts: true
+    - job: smoke:staging
+      artifacts: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: false
+  resource_group: production
+  environment:
+    name: production
+    url: $PRODUCTION_URL
+    deployment_tier: production
+  script:
+    - bash ci/deploy.sh production
+
+smoke:production:
+  extends: [.smoke, .main_only]
+  stage: production
+  needs: [deploy:production]
+  script:
+    - bash ci/smoke_test.sh "$PRODUCTION_URL" production "$CI_COMMIT_SHA"
+
+rollback:production:
+  extends: .kube
+  stage: production
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  resource_group: production
+  environment:
+    name: production
+    action: access
+  script:
+    - bash ci/rollback.sh production
+    - apk add --no-cache jq~1.8
+    - bash ci/smoke_test.sh "$PRODUCTION_URL" production
 
 # Adds the SemVer tag to the image a main pipeline built for this commit. No rebuild.
 release:retag:
