@@ -209,7 +209,25 @@ Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE
 
 ## Kubernetes deployment
 
-BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces. The cluster comes from the Terraform `platform` module; the namespaces and the staging Secret are created once by the owner ([infra/cluster/README.md](infra/cluster/README.md)). Staging runs (first deployed by hand); HTTPS and the pipeline deployment follow.
+BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Deployments by the pipeline follow (SPEC-02 M10); until then images were deployed by hand.
+
+```mermaid
+flowchart LR
+    U["Browser / phone"] -- "DNS lookup" --> CF["Cloudflare DNS<br/>(DNS only)"]
+    U -- "HTTPS" --> LB["Google external Application Load Balancer<br/>(static IP, managed certificate, HTTP→HTTPS)"]
+    subgraph GKE["GKE Autopilot cluster bitecheck (europe-west3)"]
+        subgraph NS["namespace bitecheck-stage / bitecheck-prod"]
+            ING["Ingress"] --> SVC["Service<br/>(NEG, container-native)"]
+            SVC --> P1["Pod"]
+            SVC --> P2["Pod"]
+        end
+    end
+    LB --> ING
+    P1 --> OFF["Open Food Facts API"]
+    P2 --> OFF
+```
+
+Setup order: Terraform `foundation` and `platform` ([infra/terraform/README.md](infra/terraform/README.md)) → namespaces and staging Secret ([infra/cluster/README.md](infra/cluster/README.md)) → Cloudflare A records (DNS only) → deployment.
 
 | Environment | Namespace | URL | Replicas |
 |---|---|---|---|
@@ -233,6 +251,18 @@ k8s/
 ```bash
 kustomize edit set image bitecheck=europe-west3-docker.pkg.dev/<project>/bitecheck/bitecheck@sha256:<digest>
 ```
+
+Useful commands (namespace `bitecheck-stage` or `bitecheck-prod`):
+
+| Purpose | Command |
+|---|---|
+| Rollout progress | `kubectl -n bitecheck-prod rollout status deployment/bitecheck` |
+| Rollout history | `kubectl -n bitecheck-prod rollout history deployment/bitecheck` |
+| Roll back | `kubectl -n bitecheck-prod rollout undo deployment/bitecheck` |
+| Logs | `kubectl -n bitecheck-prod logs deployment/bitecheck` |
+| Certificate status | `kubectl -n bitecheck-prod describe managedcertificate bitecheck` |
+
+**Costs and teardown:** 4 pods at 250m CPU / 256 Mi (staging on Spot), two load balancers and two static IPs; the Autopilot management fee is covered by GKE's free-tier credit. After the assessment: `terraform destroy` in `infra/terraform/platform` and remove the two DNS records.
 
 Render and validate the manifests locally (needs `kustomize`, `kubeconform` and `yq` on `PATH`):
 
@@ -311,7 +341,7 @@ The same `init` / `plan` / `apply` in `infra/terraform/platform` creates the clu
 
 | Check | Result |
 |---|---|
-| AC-14.3 — scan on a phone over HTTPS shows the result card | **Pending.** Needs the HTTPS deployment (SPEC-03). |
+| AC-14.3 — scan on a phone over HTTPS shows the result card | **Passed** (2026-11-08, `https://bitecheck.sulemanb.com` on the owner's phone: real barcode scanned, correct result card). |
 | AC-14.4 — over plain HTTP the scan button is disabled with the HTTPS message; manual entry works | **Passed** (2026-10-28, page opened via the LAN IP). |
 | AC-C.5 — desktop browser on `http://localhost:8080`, scan a real barcode with the webcam | **Passed** (2026-10-28, checked by the project owner: barcode read reliably, result shown very quickly). |
 

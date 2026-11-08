@@ -431,3 +431,35 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 ### Open points
 - K3: Cloudflare A records (DNS only) `bitecheck-stage` → `136.81.20.14` and `bitecheck` → `136.81.10.157`, certificates `Active`, HTTPS checks, production overlay, phone test.
 - The Ingress (load balancer) for staging exists from now on and is billed.
+
+---
+
+## K3 — HTTPS for staging and production (SPEC-03, 2026-11-08)
+
+### What was done
+- Cloudflare A records, **DNS only**, created by the owner: `bitecheck-stage` → `136.81.20.14`, `bitecheck` → `136.81.10.157`; no CAA record exists (DR-063).
+- First deployment to `bitecheck-prod` by hand, same digest as staging (`b29aa345`, `sha256:4ef1615f…51c0`), same method as in K2; Ingress, ManagedCertificate, FrontendConfig and BackendConfig created by the production overlay.
+- `kubernetes.io/change-cause` set by hand on both Deployments for the manual deploys.
+- Decision records DR-063 (DNS only, Google-managed certificate) and DR-064 (global load balancer, data residency); DR-037 annotated (API versions accepted).
+- README: architecture diagram (user → Cloudflare DNS → load balancer → Ingress → Service → pods → Open Food Facts), setup order, useful commands, costs and teardown; AC-14.3 marked passed.
+
+### Verification
+- **Production rollout:** 2/2 ready 64 s after `kubectl apply -k`, 0 restarts.
+- **Certificates:** both `Active` at 15:15 UTC; checks started 15:04 (production certificate created 15:03, DNS records about 14:55), i.e. **about 11–20 minutes** to provision. Issuer Google Trust Services (WR3).
+- **HTTPS (AC-K-08.1):** `/version` → `HTTP/2 200` on both hosts, valid certificate.
+- **Redirect (AC-K-08.2):** `http://…/` → `301` to `https://…`.
+- **Security headers (AC-K-08.3):** CSP, `nosniff`, `referrer-policy`, `permissions-policy` arrive through the load balancer.
+- **Phone (AC-K-08.4 / SPEC-01 AC-14.3):** the owner scanned a real barcode on `https://bitecheck.sulemanb.com` and got the correct result card.
+- **Load balancer health (AC-K-08.5):** all four endpoints `HEALTHY`.
+- **Self-healing (AC-K-09.4):** one staging pod deleted; replacement ready after 16 s; 107 requests every 0.5 s during the test, all `200`.
+- **Rollout history (AC-K-09.5):** `CHANGE-CAUSE` visible; the pipeline sets it from M10.
+
+### Problems and workarounds
+- **"Website not reachable" on the phone** during provisioning: HTTPS was already configured on the load balancer, but without an issued certificate it closed the TLS connection (`SSL_ERROR_SYSCALL`). Nothing was changed; the certificates became `Active` on their own.
+- **`curl -I` returns 405:** SPEC-03 checks with `curl -sSI`, i.e. `HEAD`; the app only allows `GET` on its endpoints. The checks used `GET` with the headers printed (`curl -sS -D -`).
+- **Windows line endings in `gcloud` output** broke a loop over backend-service names in Git Bash; fixed with `tr -d ''`.
+
+### Open points
+- Screenshots by the owner: phone result card (for the report and README), healthy backends in the console, certificate `Active`.
+- SPEC-02 M10: pipeline deployments, then AC-K-09.2 (zero-downtime rolling update) and AC-K-09.3 (contained failed rollout).
+- Costs: two load balancers and four pods run from now on; real cost per day after 7 days (AC-K-10.2).
