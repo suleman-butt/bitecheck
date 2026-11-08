@@ -457,9 +457,35 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 ### Problems and workarounds
 - **"Website not reachable" on the phone** during provisioning: HTTPS was already configured on the load balancer, but without an issued certificate it closed the TLS connection (`SSL_ERROR_SYSCALL`). Nothing was changed; the certificates became `Active` on their own.
 - **`curl -I` returns 405:** SPEC-03 checks with `curl -sSI`, i.e. `HEAD`; the app only allows `GET` on its endpoints. The checks used `GET` with the headers printed (`curl -sS -D -`).
-- **Windows line endings in `gcloud` output** broke a loop over backend-service names in Git Bash; fixed with `tr -d ''`.
+- **Windows line endings in `gcloud` output** broke a loop over backend-service names in Git Bash; fixed with `tr -d '
+'`.
 
 ### Open points
 - Screenshots by the owner: phone result card (for the report and README), healthy backends in the console, certificate `Active`.
 - SPEC-02 M10: pipeline deployments, then AC-K-09.2 (zero-downtime rolling update) and AC-K-09.3 (contained failed rollout).
 - Costs: two load balancers and four pods run from now on; real cost per day after 7 days (AC-K-10.2).
+
+---
+
+## M10 — Deployment stages (SPEC-02, 2026-11-08)
+
+### What was done
+- Deployment jobs in `.gitlab-ci.yml` (DR-066): `deploy:staging` and `smoke:staging` (automatic on `main`), `deploy:production` (manual, needs `smoke:staging`, pipeline *blocked* until started) and `smoke:production`, manual `rollback:staging` / `rollback:production`; GitLab environments `staging` / `production` with URL and tier; `resource_group` per environment.
+- `ci/deploy.sh` (dry run, apply by digest, change-cause, rollout status, automatic undo with diagnostics, images of both namespaces), `ci/smoke_test.sh` (HTTPS checks with retry), `ci/rollback.sh`, `ci/k8s_env.sh` (environment → namespace, cluster login).
+- Quality gate split into the stages `validate`, `lint`, `security`, `test` at the owner's request; all jobs still start at once (DR-065).
+- README CI/CD section rewritten (diagram, job table, path to production, three rollback paths); DR-031 extended (kubectl 1.36.5, GKE plugin, smoke image); DR-065, DR-066.
+- GitLab CI/CD variables `STAGING_URL` and `PRODUCTION_URL` (Protected) added by the owner.
+
+### Verification
+- **Local:** shellcheck clean; `ci/smoke_test.sh` passed against both live URLs and failed with a wrong commit SHA; the deploy tool setup (GKE plugin, kubectl, kustomize, checksums) ran in `google/cloud-sdk:590.0.1-alpine` under Docker; GitLab's lint API simulated the `main` pipeline (`dry_run_ref=main`) with the expected jobs, stages and manual jobs.
+- **Branch pipeline 3042161705:** all 9 quality-gate jobs started at the same second (15:43:23), 36 s in total.
+- **First pipeline deployment, `main` pipeline 3042168360:** `deploy:staging` logged in as `bitecheck-ci-deployer`, server-side dry run and apply succeeded, rolling update done in 34 s; `smoke:staging` passed on the first try. The owner started `deploy:production` (rollout and smoke passed). Both namespaces run digest `sha256:b5cd98c5…49bf5` (AC-CI-10.2); GitLab environments list both deployments with commit and pipeline (AC-CI-10.1); rollout history shows the change-cause (AC-K-09.5).
+- **Durations:** merge → staging verified 4 min 32 s (target NFR-CI-P2: ≤ 12 min); MR pipeline 99 s (target ≤ 8 min). `deploy:*` about 2 min each, of which about 30 s tool setup and about 35–60 s rollout.
+
+### Problems and workarounds
+- **kubectl version:** Alpine's `kubectl` package is 1.34, two minor versions behind the cluster (1.36), outside kubectl's supported version skew; gcloud's `kubectl` component added 40 s per job. Used the official 1.36.5 binary with SHA-256 check (DR-031).
+- **Deployer rights untested before the merge:** checking them by impersonating the service account would have needed an extra IAM role for the owner; not granted. The first `main` pipeline confirmed `roles/container.developer` is enough, including for the GKE custom resources.
+- **Docker Desktop was not running** at first; the owner started it for the local test of the job image.
+
+### Open points
+- M11: demos D2, D1 (release `1.1.0`, zero-downtime loop AC-K-09.2) and D3 (automatic undo AC-CI-10.3, Re-deploy AC-CI-10.5, contained rollout AC-K-09.3); screenshots (pipeline graph, environments page); README badges; DORA metrics.
