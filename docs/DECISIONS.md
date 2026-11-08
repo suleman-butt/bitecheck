@@ -342,7 +342,7 @@ Status is `Accepted` unless marked otherwise.
 - **Context:** Each environment needs an HTTPS endpoint with a fixed IP and a Google-managed certificate (SPEC-03 §8). GKE offers the Ingress API (GKE Ingress controller) and the newer Gateway API (GKE Gateway controller).
 - **Options:** GKE Ingress with `ManagedCertificate`, `FrontendConfig` (HTTP→HTTPS redirect) and `BackendConfig` (health check); Gateway API with `Gateway`, `HTTPRoute`, `HealthCheckPolicy` and Certificate Manager.
 - **Decision:** GKE Ingress, as specified, because one host per environment needs no traffic splitting or cross-namespace routing, and `ManagedCertificate` is a namespaced Kubernetes object without a separate Certificate Manager setup. The class is set with the annotation `kubernetes.io/ingress.class: "gce"`: the Kubernetes field `spec.ingressClassName` replaces it in general, but GKE's documentation still uses the annotation for its controller. The `FrontendConfig` redirects with `MOVED_PERMANENTLY_DEFAULT` (301).
-- **Consequences:** Gateway API remains the option for canary releases (traffic splitting) and for a regional load balancer (SPEC-03 §8.4), both future work. API versions used: `networking.k8s.io/v1` Ingress, `networking.gke.io/v1` ManagedCertificate, `networking.gke.io/v1beta1` FrontendConfig, `cloud.google.com/v1` BackendConfig. Whether the cluster accepts them is checked in K3.
+- **Consequences:** Gateway API remains the option for canary releases (traffic splitting) and for a regional load balancer (SPEC-03 §8.4), both future work. API versions used: `networking.k8s.io/v1` Ingress, `networking.gke.io/v1` ManagedCertificate, `networking.gke.io/v1beta1` FrontendConfig, `cloud.google.com/v1` BackendConfig. Whether the cluster accepts them is checked in K3. *K3: GKE 1.36 accepted all of them unchanged; only `kubectl` warns that the class annotation is deprecated (DR-062).*
 
 ## DR-038 — Rolling update parameters and graceful shutdown
 
@@ -604,3 +604,26 @@ Status is `Accepted` unless marked otherwise.
   - **Pod Security version.** `enforce-version: latest` stays: the cluster (GKE 1.36) accepted the namespaces without warnings and enforced `restricted:latest` (AC-K-13.1). Pinning to a minor version would need an update with every cluster upgrade.
   - **Ingress class annotation.** `kubectl` warns that `kubernetes.io/ingress.class` is deprecated in favour of `spec.ingressClassName`. GKE's external Ingress is still selected with the annotation `gce` (Google's documentation for GKE Ingress); kept.
 - **Consequences:** Readiness or liveness failures after a start now mean a real problem, not a slow start. A cold start on a new Spot node takes up to about 40 s per pod; the rolling update (maxUnavailable 0) keeps the old pods serving meanwhile.
+
+## DR-063 — DNS only at Cloudflare, TLS with a Google-managed certificate
+
+- **Date:** 2026-11-08 · **Milestone:** K3 · **Status:** Accepted
+- **Context:** `sulemanb.com` is hosted at Cloudflare, which can either only answer DNS (grey cloud) or also proxy the traffic through its network (orange cloud). SPEC-03 §8.3.
+- **Options:**
+  | | Cloudflare proxy + Origin certificate on the Ingress | DNS only + Google-managed certificate |
+  |---|---|---|
+  | TLS termination | Twice: at Cloudflare, again at Google | Once, at Google's load balancer |
+  | Certificate handling | Origin certificate stored as a Kubernetes Secret, rotated by hand | Issued and renewed by Google (`ManagedCertificate`), nothing to store |
+  | Who sees plaintext | Cloudflare and Google | Google only |
+  | Works with `ManagedCertificate` | No: Google validates the domain against its own load balancer IP | Yes |
+  | Extras | CDN, DDoS protection, WAF | Google's edge protection only |
+- **Decision:** Two A records, **DNS only**: `bitecheck-stage` → `136.81.20.14`, `bitecheck` → `136.81.10.157` (owner, 2026-11-08). Requests carry allergen choices (`?allergens=…`), which are health-related; one fewer party decrypting them is the deciding reason. No CAA record exists for `sulemanb.com` (checked with DNS-over-HTTPS), so Google Trust Services may issue. Hostnames are single-level (`bitecheck-stage`, not `stage.bitecheck`), so Cloudflare's free universal certificate would still cover them if the proxy were switched on later. This supersedes the Cloudflare note in SPEC-01 §10.5.
+- **Consequences:** Certificates renew automatically. The DNS records are created by hand (DR-054) and must be removed at teardown.
+
+## DR-064 — Global external load balancer and data residency
+
+- **Date:** 2026-11-08 · **Milestone:** K3 · **Status:** Accepted
+- **Context:** The GKE Ingress (DR-037) creates a **global** external Application Load Balancer (one global forwarding rule per environment on the static IPs). SPEC-03 §8.4 asks to state this honestly.
+- **Decision:** Accepted as is. TLS ends at the Google edge location nearest to the user (for users in Europe normally in Europe); from there the request travels on Google's network to the pods in `europe-west3` (Frankfurt). The application stores nothing, keeps product data only in an in-memory cache and logs no allergen choices or other health data (SPEC-01 AC-07.3).
+- **Alternatives (future work):** a **regional** external Application Load Balancer through the Gateway API (`gke-l7-regional-external-managed`) with a regional Certificate Manager certificate, if TLS must provably terminate in the EU region.
+- **Consequences:** Low latency for users far from Frankfurt; the decrypted request exists briefly at a Google edge location outside the region for such users. For this project's users (Germany) this is not a practical difference.
