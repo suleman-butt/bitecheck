@@ -58,6 +58,12 @@ Newest at the bottom.
 | 2026-11-08 | 3042088921 | branch | `7e8e89a` | passed | 37 s | — | — | Cluster bootstrap script, startup probe, contact address (K2) |
 | 2026-11-08 | 3042092664 | MR !14 | `7e8e89a` | passed | 202 s | — | — | K2 |
 | 2026-11-08 | 3042097413 | main | `b5a0f95` | passed | 138 s | — | — (pushed to Artifact Registry) | Merge of MR !14; `image:publish` pushed `bitecheck:b5a0f95d` |
+| 2026-11-08 | 3042132976 | branch | `2a34ea9` | passed | 37 s | — | — | HTTPS evidence (K3) |
+| 2026-11-08 | 3042137952 | MR !15 | `2a34ea9` | passed | 106 s | — | — | K3 |
+| 2026-11-08 | 3042142280 | main | `7f657c0` | passed | 144 s | — | — (pushed to Artifact Registry) | Merge of MR !15 |
+| 2026-11-08 | 3042161705 | branch | `ed9b95c` | passed | 36 s | — | — | New stages `validate`/`lint`/`security`/`test`: all 9 jobs started at 15:43:23 |
+| 2026-11-08 | 3042166036 | MR !16 | `ed9b95c` | passed | 99 s | — | — | Deploy jobs (M10); `image:verify` 63 s; no deploy jobs in MR pipelines |
+| 2026-11-08 | 3042168360 | main | `78dadd1` | passed | 412 s (incl. waiting for the manual click) | — | **staging**, **production** | Merge of MR !16; first pipeline deployment. `image:publish` 105 s, `deploy:staging` 116 s, `smoke:staging` 12 s (staging verified 4 min 32 s after the pipeline started); `deploy:production` started by hand 15:57:12, 134 s; `smoke:production` 12 s |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -69,7 +75,7 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-CI-01.2 *(manual)* | Demo D2 | Pending (after M8) |
 | AC-CI-02.1 | MR !1 opened → only pipeline 3001174992 (`merge_request_event`); a later push to the MR branch → only 3001185087, no `push` pipeline for `ci/m7-quality-gate` | Passed |
 | AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing. With publishing added: MR !9 pipelines 3040318411 and 3040320949 contain neither `image:publish` nor `release:retag` (the only jobs with `id_tokens`) | Passed |
-| AC-CI-03.1 | Pipeline graph screenshot | Pending (needs all stages) |
+| AC-CI-03.1 | Stages in the pipeline graph: `validate`, `lint`, `security`, `test`, `build`, `staging`, `production` (`release` in tag pipelines), pipeline 3042168360; order changed on purpose (DR-065). Screenshot by owner | Passed (screenshot by owner) |
 | AC-CI-03.2 | Pipeline 3040125624 (MR !6): `lint:python` 17832469488 failed (ruff format), `image:verify` 17832469495 **skipped**. Also 3040125529: `lint:dockerfile` failed → `image:verify` skipped | Passed |
 | AC-CI-04.1 | Pipeline 3001174992: test report summary 197 tests / 197 passed, coverage 99.50 % (pipeline and job `test:pytest` 17555127817). MR widget screenshot: `ac-ci-04-1-mr-tests-coverage.png` (owner) | Passed (API); screenshot by owner |
 | AC-CI-04.2 | Pipeline 3001185221, job `test:pytest` 17555195665 failed: coverage 69.73 % (branch deleted `tests/api/` and `tests/unit/test_off_client.py`); all other jobs passed | Passed |
@@ -97,11 +103,16 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-K-08.4 *(manual)* | 2026-11-08, owner: `https://bitecheck.sulemanb.com` on a phone, real product barcode scanned with the camera → correct result card (SPEC-01 AC-14.3). Screenshot by the owner | Passed (screenshot by owner) |
 | AC-K-08.5 *(manual)* | `gcloud compute backend-services get-health`: production `HEALTHY` 10.60.128.146 and .147, staging `HEALTHY` 10.60.128.5 and .6 (health check `/health/ready`, BackendConfig) | Passed; console screenshot by owner |
 | AC-K-09.4 | 2026-11-08 15:16:37 UTC, `kubectl -n bitecheck-stage delete pod bitecheck-f869ff999-7s7vd` during a loop against `https://bitecheck-stage.sulemanb.com/version` every 0.5 s: replacement `bitecheck-f869ff999-4bwpk` ready, 2/2 ready again after **16 s**; loop: **107 requests, 107 × 200** | Passed |
-| AC-K-09.5 | `kubectl rollout history deployment/bitecheck` shows `CHANGE-CAUSE` in both namespaces (`manual first deploy (K2/K3): image b29aa345 sha256:4ef1615f`, set by hand for the manual deploys). Set by the pipeline from M10 | Mechanism shown; pipeline part pending (M10) |
+| AC-K-09.5 | `kubectl rollout history deployment/bitecheck`: staging revision 3 `pipeline 3042168360 commit 78dadd17 by suleman-butt` (earlier revisions: manual deploys of K2/K3); production revision 2, same text (job 17843417578) | Passed |
 | AC-K-11.1 | `main` pipeline 3040227544 (merge of MR !7, `ab6587b`), job `lint:k8s` 17833040189 passed. Before: branch pipeline 3040198570 (job 17832880711) and MR pipeline 3040224490 (job 17833024607) | Passed |
 | AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
 | AC-CI-08.5 *(manual)* | `gcloud artifacts docker images list … --include-tags` → one image `sha256:865ddea0…12ab` with tag `30d10a69` (2026-11-07 17:03). `gcloud artifacts docker tags delete …:30d10a69` → `FAILED_PRECONDITION: cannot delete tag 30d10a69. The repository has enabled tag immutability`; tag unchanged | Passed |
 | AC-CI-09.1 | Needs a release tag on a commit with a published image; first with `v1.1.0` in demo D1 (DR-056) | Pending (M11) |
+| AC-CI-10.1 | Merge of MR !16 → pipeline 3042168360 → `deploy:staging` (job 17843417575) ran without manual action. GitLab environments API: `staging` and `production` `available`, last deployment `success`, commit `78dadd17`, pipeline 3042168360. Environment page screenshot by owner | Passed |
+| AC-CI-10.2 | `deploy:production` (job 17843417578) logs the images of both namespaces: `bitecheck-stage` and `bitecheck-prod` both `…/bitecheck@sha256:b5cd98c5a5706db360d4b6c535a3ed1cca2ba61592506bb61cdb9eff9df49bf5` | Passed |
+| AC-CI-10.3 | Failed rollout with automatic undo: demo D3 | Pending (M11) |
+| AC-CI-10.4 | `smoke:staging` (job 17843417576): `Waiting for https://bitecheck-stage.sulemanb.com to serve 78dadd1787706b51812367b4d1d8eb50927a4ae8`, `PASS /version`, allergens 14, page, TLS; `deploy:production` was a manual job that needed `smoke:staging` (not startable before). `smoke:production` (job 17843417579) passed the same way | Passed |
+| AC-CI-10.5 | GitLab **Re-deploy** of an older deployment: demo D3 | Pending (M11) |
 | AC-T-01.1 *(manual)* | 2026-11-07, `bootstrap_state.sh` → `gcloud storage buckets describe gs://bitecheck-iu-tfstate`: `location: EUROPE-WEST3`, `versioning_enabled: true`, `public_access_prevention: enforced`, `uniform_bucket_level_access: true`, lifecycle rule `isLive: false, numNewerVersions: 10` | Passed |
 | AC-T-01.2 *(manual)* | Second run of the script: `gs://bitecheck-iu-tfstate already exists, nothing to change`, settings unchanged | Passed |
 | AC-T-08.1 *(manual)* | `foundation` (T1): `terraform apply tfplan` → `Apply complete! Resources: 19 added, 0 changed, 0 destroyed.` in 112 s (the 8 APIs took 74 s). First plan attempt failed on the fresh project (DR-049). `platform` (T2, 2026-11-08): plan `6 to add, 0 to change, 0 to destroy` → `Apply complete! Resources: 6 added, 0 changed, 0 destroyed.` in 307 s (cluster 4 min 39 s, IPs 12 s, node service account 16 s, IAM 5–9 s) | Passed |
