@@ -5,7 +5,7 @@ All Google Cloud resources of BiteCheck are described here. Terraform is run **b
 | Root module | Lifecycle | Creates |
 |---|---|---|
 | `foundation/` | Long-lived, almost free; never destroyed during the project | APIs, Artifact Registry repository `bitecheck`, Workload Identity Federation for GitLab CI, CI service accounts `bitecheck-ci-publisher` and `bitecheck-ci-deployer` with their IAM bindings, optional budget |
-| `platform/` | Disposable, billable; destroyed after the demo | GKE Autopilot cluster, node service account, static IPs (added later) |
+| `platform/` | Disposable, billable; destroyed after the demo | GKE Autopilot cluster `bitecheck` (`europe-west3`, release channel Regular), node service account `bitecheck-gke-nodes` with its IAM bindings, global static IPs `bitecheck-stage-ip` and `bitecheck-prod-ip` |
 
 State is stored in the private, versioned bucket `gs://<project_id>-tfstate` (prefixes `foundation` and `platform`), created once by `bootstrap_state.sh`.
 
@@ -72,6 +72,48 @@ Copy the outputs into GitLab → *Settings → CI/CD → Variables*. Mark every 
 
 `GKE_CLUSTER_NAME`, `GKE_LOCATION`, `STAGING_URL` and `PRODUCTION_URL` come with the `platform` module and the Kubernetes setup.
 
+## Platform (cluster)
+
+Needs `foundation` (APIs, registry). Takes about 10 minutes, mostly the cluster.
+
+```bash
+cd infra/terraform/platform
+```
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Set `project_id`, then:
+
+```bash
+terraform init -backend-config="bucket=<project_id>-tfstate"
+```
+
+```bash
+terraform plan -out=tfplan
+```
+
+```bash
+terraform apply tfplan
+```
+
+```bash
+terraform output
+```
+
+| Output | Use |
+|---|---|
+| `gke_cluster_name` | GitLab variable `GKE_CLUSTER_NAME` (Protected) |
+| `gke_location` | GitLab variable `GKE_LOCATION` (Protected) |
+| `staging_ip` | Cloudflare A record `bitecheck-stage` → this IP, **DNS only** |
+| `production_ip` | Cloudflare A record `bitecheck` → this IP, **DNS only** |
+| `get_credentials_command` | `kubectl` access for the owner |
+
+Then continue with the Kubernetes setup (namespaces, staging Secret, first deployment; see the main README).
+
+Costs while it runs: the Autopilot management fee is covered by GKE's free-tier credit for one cluster per billing account; pods are billed by their resource requests; reserved static IPs are billed, a little more while unused. `terraform destroy` in `platform` removes all of it.
+
 ## Day-to-day
 
 - Change the `.tf` files in a merge request; `lint:terraform` checks formatting, validity, tflint rules and Trivy misconfigurations.
@@ -82,7 +124,7 @@ Copy the outputs into GitLab → *Settings → CI/CD → Variables*. Mark every 
 
 After the assessment:
 
-1. `terraform destroy` in `platform` (the billable part).
+1. `terraform destroy` in `platform` (the billable part: cluster, node service account, both static IPs; `deletion_protection` is `false` on purpose, DR-060).
 2. Remove the two DNS records at Cloudflare.
 3. Optionally `terraform destroy` in `foundation` (almost free; the registry holds the images).
 4. To remove everything, including the state bucket: Google Cloud console → *IAM & Admin → Settings → Shut down* for the project.

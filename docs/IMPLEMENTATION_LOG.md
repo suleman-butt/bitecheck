@@ -361,3 +361,40 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - AC-CI-09.1 with `v1.1.0` (M11, demo D1).
 - `release:retag` has not run yet; its first run is part of D1.
 - Next in the overall order: SPEC-04 T2 (`platform`: GKE cluster, node service account, static IPs).
+
+---
+
+## T2 — Terraform `platform` module: GKE Autopilot cluster (SPEC-04, 2026-11-08)
+
+### What was done
+- Root module `infra/terraform/platform/` (Terraform 1.16.7, provider `google` 8.8.1, same lock file as `foundation`), state prefix `platform`:
+  - GKE Autopilot cluster `bitecheck`, regional `europe-west3`, release channel Regular, public control-plane endpoint, `deletion_protection = false` (DR-060, DR-061).
+  - Node service account `bitecheck-gke-nodes` with `roles/container.defaultNodeServiceAccount` on the project and `roles/artifactregistry.reader` on the `bitecheck` repository only; set via `cluster_autoscaling.auto_provisioning_defaults.service_account` (DR-059).
+  - Global static IPs `bitecheck-stage-ip` and `bitecheck-prod-ip` (names per DR-057).
+  - Outputs `gke_cluster_name`, `gke_location`, `staging_ip`, `production_ip`, `gke_nodes_service_account`, `get_credentials_command`; `terraform.tfvars.example`.
+- Inputs from `foundation` as plain variables (DR-058). `lint:terraform` cache now keyed on both lock files (DR-053).
+- `infra/terraform/README.md` (platform workflow, outputs, costs), README infrastructure section and diagram, CHANGELOG.
+- Decision records DR-058 to DR-061. Missing pipeline rows for MR !11 and MR !12 added to the evidence.
+
+### Verification
+- **Local, before the plan:** `terraform fmt -check`, `validate`, tflint (both modules, 0 issues), `trivy config` → 0 HIGH/CRITICAL after the inline suppression of `GCP-0061` (DR-061); remaining notes LOW/MEDIUM (`GCP-0049`, `GCP-0051`, `GCP-0059`).
+- **Plan:** `Plan: 6 to add, 0 to change, 0 to destroy.` (cluster, node service account, 2 IAM bindings, 2 addresses). The owner approved it before the apply.
+- **Apply (AC-T-08.1):** `Apply complete! Resources: 6 added, 0 changed, 0 destroyed.` in 307 s; the cluster took 4 min 39 s.
+- **Idempotency (AC-T-08.2):** `terraform plan -detailed-exitcode` → exit 0, no changes, in `platform` and again in `foundation`. No `lifecycle.ignore_changes` was needed for Autopilot-managed fields.
+- **Cluster (AC-K-07.1):** Autopilot, release channel Regular, `europe-west3`, `RUNNING`, GKE `1.36.4-gke.2377000`, nodes as `bitecheck-gke-nodes`.
+- **State versions (AC-T-08.5):** two generations of `platform/default.tfstate` in the bucket (plus three of `foundation`).
+- **No keys (AC-T-08.6):** 0 user-managed keys on `bitecheck-gke-nodes`.
+- **Outputs:** staging IP `136.81.20.14`, production IP `136.81.10.157` (for the Cloudflare records).
+- **Pipeline(s):** see the MR pipeline in Table 1 (added with the merge).
+- **Cost:** GKE's free-tier credit covers the management fee of one Autopilot cluster per billing account; no other project on the billing account has a GKE cluster. Until K2 only the two reserved, unused static IPs cost money. Real numbers per day: AC-K-10.2 after 7 days.
+
+### Problems and workarounds
+- **Local Terraform version:** the `terraform` on `PATH` (winget) is 1.16.5 and was refused by `required_version = "= 1.16.7"`, as intended. The checksum-verified 1.16.7 binary from T1 was used.
+- **`kubectl` access:** `gcloud container clusters get-credentials` worked, but `kubectl` needs `gke-gcloud-auth-plugin`, which is not installed on the dev machine. AC-K-07.2 (pod with the published image) moves to K2, where SPEC-03 lists it anyway.
+- **Who ran Terraform:** as in T1, the assistant ran `init`, `plan` and `apply` on the owner's machine with the owner's credentials; `apply` only after the owner's explicit approval of the shown plan (DR-052).
+
+### Open points
+- Owner: GitLab CI/CD variables `GKE_CLUSTER_NAME = bitecheck` and `GKE_LOCATION = europe-west3` (Protected).
+- Owner: Cloudflare A records `bitecheck-stage` → `136.81.20.14` and `bitecheck` → `136.81.10.157`, DNS only (can wait until K3, when the Ingresses use the IPs).
+- Owner: install `gke-gcloud-auth-plugin` (`gcloud components install gke-gcloud-auth-plugin`) before K2.
+- AC-T-08.3 (drift) any time now; AC-T-08.4 (destroy and recreate) before the final demo.

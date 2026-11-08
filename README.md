@@ -209,7 +209,7 @@ Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE
 
 ## Kubernetes deployment
 
-BiteCheck will run on GKE Autopilot in `europe-west3`, in two namespaces. The manifests are ready; the cluster, HTTPS and the pipeline deployment follow.
+BiteCheck will run on GKE Autopilot in `europe-west3`, in two namespaces. The manifests and the cluster (Terraform `platform` module) are ready; namespaces, HTTPS and the pipeline deployment follow.
 
 | Environment | Namespace | URL | Replicas |
 |---|---|---|---|
@@ -262,7 +262,8 @@ flowchart LR
         PUB["SA bitecheck-ci-publisher"]
         DEP["SA bitecheck-ci-deployer"]
         AR[("Artifact Registry<br/>bitecheck (immutable tags)")]
-        GKE["GKE Autopilot cluster<br/>(platform module, T2)"]
+        GKE["GKE Autopilot cluster bitecheck<br/>(nodes: SA bitecheck-gke-nodes)"]
+        IPS["Static IPs<br/>bitecheck-stage-ip / bitecheck-prod-ip"]
     end
     STATE[("State bucket<br/>bitecheck-iu-tfstate<br/>(bootstrap script)")]
     GL -- "OIDC ID token" --> WIF
@@ -271,12 +272,13 @@ flowchart LR
     PUB -- "push" --> AR
     DEP -- "deploy" --> GKE
     GKE -- "pull" --> AR
+    IPS -. "Ingress" .- GKE
 ```
 
 | Root module | Creates | Lifecycle |
 |---|---|---|
 | `foundation` | APIs, Artifact Registry repository, Workload Identity Federation for GitLab CI, CI service accounts with least-privilege IAM, 50 EUR budget | Long-lived, almost free |
-| `platform` | GKE Autopilot cluster, node service account, static IPs | Disposable; destroyed after the demo (follows) |
+| `platform` | GKE Autopilot cluster `bitecheck` (release channel Regular), dedicated node service account (log/metric writer, image reader on `bitecheck` only), two global static IPs | Disposable; destroyed after the demo |
 
 - **Keyless:** Terraform uses the owner's Application Default Credentials; CI jobs exchange short-lived GitLab OIDC tokens for Google credentials. No service-account keys exist.
 - **Remote state** in the private, versioned bucket `gs://<project>-tfstate`, created once by `infra/terraform/bootstrap_state.sh`.
@@ -299,6 +301,8 @@ terraform plan -out=tfplan
 ```bash
 terraform apply tfplan
 ```
+
+The same `init` / `plan` / `apply` in `infra/terraform/platform` creates the cluster (about 10 minutes). Teardown: `terraform destroy` in `platform` only.
 
 ---
 
