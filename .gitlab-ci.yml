@@ -180,8 +180,10 @@ lint:terraform:
   cache:
     key:
       files:
+        # GitLab allows at most two files; the tflint ruleset version sits in
+        # .tflint.hcl and is downloaded again by tflint --init when it changes.
         - infra/terraform/foundation/.terraform.lock.hcl
-        - infra/terraform/.tflint.hcl
+        - infra/terraform/platform/.terraform.lock.hcl
     paths:
       - .cache/terraform
       - .cache/tflint

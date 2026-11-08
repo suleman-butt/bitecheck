@@ -503,7 +503,7 @@ Status is `Accepted` unless marked otherwise.
 - **Decision:**
   - One job on `hashicorp/terraform:1.16.7` with tflint and Trivy as release binaries (SHA-256 checked). For every root module: `terraform fmt -check -recursive`, `terraform init -backend=false -lockfile=readonly` (no backend, no credentials, lock file enforced), `terraform validate`, `tflint` with the Google ruleset; then `trivy config` over `infra/terraform`.
   - Trivy fails on `HIGH`/`CRITICAL` misconfigurations. A finding accepted on purpose is suppressed **inline** next to the resource, with a comment naming the decision record — never globally. T1 needed no suppression (0 findings).
-  - Provider plugins, tflint plugins and the Trivy checks are cached, keyed on the lock file and `.tflint.hcl`; the cache also avoids hitting GitHub's API limit for unauthenticated `tflint --init` downloads.
+  - Provider plugins, tflint plugins and the Trivy checks are cached, keyed on the lock file and `.tflint.hcl`; the cache also avoids hitting GitHub's API limit for unauthenticated `tflint --init` downloads. Since T2 the key is the two lock files (`foundation` and `platform`; GitLab accepts at most two key files); a changed ruleset version in `.tflint.hcl` is simply downloaded again by `tflint --init`.
   - `image:verify` (and later `image:publish`) do **not** need `lint:terraform`: an infrastructure lint failure should not block an application build or release. All other `verify` jobs still gate the build (AC-CI-03.2).
   - A bucket without public access prevention alone is only rated MEDIUM by Trivy, so the negative test (AC-T-09.2) used a publicly readable bucket (`allUsers` reader, GCP-0001, HIGH).
 - **Consequences:** Terraform mistakes are caught in the merge request without any cloud access (AC-CI-02.2 still holds).
@@ -559,3 +559,36 @@ Status is `Accepted` unless marked otherwise.
 
   Unchanged on purpose: `APP_ENV` stays `staging` / `production` (the application only accepts these values, and `/version` reports them), as do the GitLab environment names, the namespace label `environment`, the overlay folders `k8s/overlays/staging|production` and the job names (`deploy:staging`, …).
 - **Consequences:** The pipeline contract of SPEC-02 §10.2 is followed with these names; the deploy jobs (M10) use `bitecheck-stage` / `bitecheck-prod`, the `platform` module (T2) creates the two IPs under the new names, and the Cloudflare record for staging is `bitecheck-stage`. The K1 implementation log entry keeps the original names, because it records what was built at that time.
+
+## DR-058 — Values from `foundation` reach `platform` as variables
+
+- **Date:** 2026-11-08 · **Milestone:** T2 · **Status:** Accepted
+- **Context:** `platform` needs two facts from `foundation`: the project and the name of the Artifact Registry repository the nodes may pull from.
+- **Options:** `terraform_remote_state` (reads the other module's state; needs read access to the whole `foundation` state and couples the modules through output names); a `data` source that looks the repository up; **plain variables**.
+- **Decision:** Plain variables with defaults (`project_id`, `region`, `cluster_name`, `artifact_registry_repository`, `deletion_protection`); only `project_id` has to be set in `terraform.tfvars`.
+- **Consequences:** `platform` can be read, planned and destroyed on its own, and each input is visible in the file. If the repository name changed in `foundation`, the variable would have to be changed too (it never changes in this project).
+
+## DR-059 — Dedicated node service account for GKE
+
+- **Date:** 2026-11-08 · **Milestone:** T2 · **Status:** Accepted
+- **Context:** By default, GKE nodes run as the Compute Engine default service account, which holds the project-wide Editor role. Any pod that reaches the node's metadata server could use those rights.
+- **Decision:**
+  - Service account `bitecheck-gke-nodes` with the project role `roles/container.defaultNodeServiceAccount` (Google's minimal predefined role for nodes: logs, metrics, resource metadata; checked with `gcloud iam roles describe` on 2026-11-08, stage GA) and `roles/artifactregistry.reader` on the `bitecheck` repository only. Additive `*_iam_member` resources (DR-050).
+  - For Autopilot the account is set with `cluster_autoscaling.auto_provisioning_defaults.service_account` (provider `google` 8.8.1); Autopilot has no node pools to configure. The OAuth scope is `cloud-platform`, as Google recommends: IAM roles, not scopes, limit the rights.
+  - The cluster `depends_on` both bindings, so the first nodes can already write logs and pull images.
+- **Consequences:** A compromised pod gets at most the right to write logs and metrics and to read the BiteCheck images. The default Compute Engine service account keeps existing (Google creates it with the Compute API) but is not used by the cluster. Workloads run without Google credentials (`automountServiceAccountToken: false`, no Workload Identity binding needed).
+
+## DR-060 — `deletion_protection = false` for the cluster
+
+- **Date:** 2026-11-08 · **Milestone:** T2 · **Status:** Accepted
+- **Context:** Since provider 5.0, `google_container_cluster` defaults to `deletion_protection = true`, so `terraform destroy` fails until the flag is changed and applied.
+- **Decision:** Variable `deletion_protection`, default `false`, because the platform is destroyed after the assessment and destroyed and recreated once for AC-T-08.4.
+- **Consequences / risk:** A careless `terraform destroy` in `platform` deletes the cluster without a further question. The risk is acceptable: `destroy` still shows the plan and asks for confirmation, the cluster holds no data (stateless app, images in Artifact Registry, manifests in Git), and recovery is one `apply` plus one deployment. Production-grade setups keep the protection `true` and disable it in a separate, reviewed change before a planned removal.
+
+## DR-061 — Public control-plane endpoint; Trivy finding suppressed inline
+
+- **Date:** 2026-11-08 · **Milestone:** T2 · **Status:** Accepted
+- **Context:** SPEC-03 §7.3. The deploy jobs (M10) run on GitLab.com hosted runners, which have no fixed IP ranges, so authorised networks cannot list them. Trivy reports `GCP-0061 (HIGH): Cluster does not have master authorized networks enabled`.
+- **Options:** public endpoint protected by IAM (chosen); authorised networks (would need all GitLab runner ranges, i.e. large parts of Google Cloud); the DNS-based control-plane endpoint (IAM-checked, no IP lists; newer, adds setup); private cluster with a self-hosted runner inside the VPC (extra VM, cost and maintenance).
+- **Decision:** The default public endpoint. Every request still needs a valid Google identity with GKE rights (`roles/container.developer` for the deployer, DR-050) and passes Kubernetes RBAC. The finding is suppressed with `#trivy:ignore:GCP-0061` directly above the cluster resource in `platform/gke.tf`, with a comment naming this record (DR-053); nothing is suppressed globally. Trivy's LOW/MEDIUM notes for the cluster (private nodes, IP aliasing, GCE labels) are below the policy; Autopilot clusters are VPC-native anyway.
+- **Consequences:** The API server is reachable from the internet but answers only to authenticated callers. DNS-based endpoint or private cluster with a self-hosted runner are future work.

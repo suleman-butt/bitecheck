@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. No secrets belong here.
+project_id = "bitecheck-123456"
+
+# Defaults, only listed for reference:
+# region                       = "europe-west3"
+# cluster_name                 = "bitecheck"
+# artifact_registry_repository = "bitecheck"
+# deletion_protection          = false
