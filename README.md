@@ -209,7 +209,7 @@ Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE
 
 ## Kubernetes deployment
 
-BiteCheck will run on GKE Autopilot in `europe-west3`, in two namespaces. The manifests and the cluster (Terraform `platform` module) are ready; namespaces, HTTPS and the pipeline deployment follow.
+BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces. The cluster comes from the Terraform `platform` module; the namespaces and the staging Secret are created once by the owner ([infra/cluster/README.md](infra/cluster/README.md)). Staging runs (first deployed by hand); HTTPS and the pipeline deployment follow.
 
 | Environment | Namespace | URL | Replicas |
 |---|---|---|---|
@@ -226,6 +226,7 @@ k8s/
 ```
 
 - **Releases** are rolling updates: one extra pod is started and must be ready before an old one stops (`maxSurge: 1`, `maxUnavailable: 0`). On shutdown, a 5 s `preStop` pause lets the load balancer stop sending traffic, then Uvicorn finishes in-flight requests.
+- **Probes:** a startup probe gives the app up to 90 s to start (cold starts at 250m CPU take 10–40 s); then readiness (`/health/ready`) and liveness (`/health/live`) take over.
 - **Security:** pods run as UID 10001 with a read-only root filesystem, no privilege escalation, all capabilities dropped and no Kubernetes API token.
 - **Images** are referenced by digest. The pipeline sets the digest in a temporary copy of the overlay:
 

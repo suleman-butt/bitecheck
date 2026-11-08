@@ -23,7 +23,7 @@ configMapGenerator:
       - APP_ENV=production
       - LOG_LEVEL=INFO
       - OFF_BASE_URL=https://world.openfoodfacts.org
-      # Placeholder; the owner's real contact address is set before K2.
-      - OFF_CONTACT_EMAIL=contact@example.com
+      # Open Food Facts asks every client to name a contact address (User-Agent).
+      - OFF_CONTACT_EMAIL=bitecheck@sulemanb.com
       - OFF_TIMEOUT_SECONDS=3.0
       - OFF_MAX_REQUESTS_PER_MINUTE=6

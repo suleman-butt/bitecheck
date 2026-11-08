@@ -385,7 +385,7 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - **State versions (AC-T-08.5):** two generations of `platform/default.tfstate` in the bucket (plus three of `foundation`).
 - **No keys (AC-T-08.6):** 0 user-managed keys on `bitecheck-gke-nodes`.
 - **Outputs:** staging IP `136.81.20.14`, production IP `136.81.10.157` (for the Cloudflare records).
-- **Pipeline(s):** see the MR pipeline in Table 1 (added with the merge).
+- **Pipeline(s):** branch [3042034913](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3042034913), MR !13 [3042042392](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3042042392), `main` [3042045170](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines/3042045170) — all green.
 - **Cost:** GKE's free-tier credit covers the management fee of one Autopilot cluster per billing account; no other project on the billing account has a GKE cluster. Until K2 only the two reserved, unused static IPs cost money. Real numbers per day: AC-K-10.2 after 7 days.
 
 ### Problems and workarounds
@@ -398,3 +398,36 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - Owner: Cloudflare A records `bitecheck-stage` → `136.81.20.14` and `bitecheck` → `136.81.10.157`, DNS only (can wait until K3, when the Ingresses use the IPs).
 - Owner: install `gke-gcloud-auth-plugin` (`gcloud components install gke-gcloud-auth-plugin`) before K2.
 - AC-T-08.3 (drift) any time now; AC-T-08.4 (destroy and recreate) before the final demo.
+
+---
+
+## K2 — Namespaces, staging Secret and first deployment (SPEC-03, 2026-11-08)
+
+### What was done
+- `infra/cluster/bootstrap_namespaces.sh`: checks that the `kubectl` context is the GKE cluster `bitecheck`, applies `k8s/cluster/namespaces.yaml`, and creates the Secret `bitecheck-off-auth` in `bitecheck-stage` from a hidden prompt or the `OFF_BASIC_AUTH` environment variable. The value reaches `kubectl` only through stdin (`create`/`replace`, not `apply`, so it is not copied into an annotation); an existing Secret is kept unless `REPLACE_SECRET=true`. `infra/cluster/README.md` documents the steps after Terraform and the first deployment by hand.
+- Contact address for Open Food Facts: `bitecheck@sulemanb.com` (Cloudflare Email Routing to the owner's mailbox, set up and tested by the owner) in both overlays (DR-062).
+- Manifest changes from the first deployment: startup probe, liveness without initial delay, `terminationGracePeriodSeconds: 25` (DR-062; DR-038 and DR-039 annotated).
+- Decision record DR-062.
+
+### Verification
+- **Namespaces:** `bitecheck-stage` and `bitecheck-prod` created with `pod-security.kubernetes.io/enforce: restricted` and the `environment` label.
+- **Secret:** `secret/bitecheck-off-auth created`; the script lists only the key `OFF_BASIC_AUTH`.
+- **Pod Security (AC-K-13.1):** a privileged busybox pod is rejected by `restricted:latest` with four violations.
+- **First deployment (AC-K-07.2):** digest `sha256:4ef1615f…51c0` (image `b29aa345`, published by pipeline 3040422886) set with kustomize 5.8.3 in a temporary copy of the staging overlay, `kubectl apply -k`. Both pods pulled the image from Artifact Registry through the node service account and run on a Spot node. Rollout complete about 2.5 minutes after the apply, including a new node.
+- **Second rollout** with the startup probe: complete, 0 restarts.
+- **Port-forward check:** health, version (`1.0.0`, `staging`), allergens and a real product lookup (`3017620422003`, from the Open Food Facts staging server with the Secret's credentials) all answer 200.
+- **Inside the pod (AC-K-13.2):** UID 10001, root filesystem read-only, `/tmp` writable.
+- **Ingress:** created with the static IP `136.81.20.14`; the managed certificate is `Provisioning` until the DNS record exists (K3).
+- **Budget (AC-K-10.1):** 50 EUR budget with alerts exists since T1 (DR-051).
+
+### Problems and workarounds
+- **Liveness restarts on the first start:** the app needed about 37 s (new node) and 11 s (warm node) to start at 250m CPU, instead of under 5 s locally; the liveness probe restarted each pod once. Fixed with a startup probe (DR-062).
+- **Autopilot lowered the grace period** for Spot Pods from 30 s to 25 s with a warning; the base manifest now says 25 s (DR-062).
+- **Deprecated Ingress annotation warning** (`kubernetes.io/ingress.class`): kept, because GKE's external Ingress is selected this way (DR-062).
+- **Running the bootstrap script:** the assistant's attempt to start the script in the owner's terminal was blocked by the assistant's own permission check (it writes a Secret). At the owner's request, the assistant then ran it with the public staging value passed as environment variable `OFF_BASIC_AUTH`; the value never appeared on a `kubectl` command line.
+- **No standalone `kustomize` on the dev machine:** the release binary 5.8.3 (same version as `lint:k8s`, checksum-verified) was used from a temporary directory; `kubectl`'s built-in kustomize cannot run `edit set image`.
+- **`gke-gcloud-auth-plugin`** (open point from T2) was installed by the owner; `kubectl` works with the cluster.
+
+### Open points
+- K3: Cloudflare A records (DNS only) `bitecheck-stage` → `136.81.20.14` and `bitecheck` → `136.81.10.157`, certificates `Active`, HTTPS checks, production overlay, phone test.
+- The Ingress (load balancer) for staging exists from now on and is billed.
