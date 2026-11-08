@@ -167,23 +167,52 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 
 ## CI/CD
 
-Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) is being built up step by step; the deployment to staging and production follows. Current state:
+Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) checks it, builds the image once, deploys it to staging automatically and to production after a click.
 
-| Stage | Job | Runs |
-|---|---|---|
-| `verify` | `lint:python` | `ruff check .` and `ruff format --check .` |
-| `verify` | `lint:dockerfile` | `hadolint Dockerfile` |
-| `verify` | `lint:shell` | `shellcheck` on all scripts in `ci/` (and `infra/`) |
-| `verify` | `check:version` | `ci/check_version.sh`: `VERSION` is SemVer and has a `CHANGELOG.md` section |
-| `verify` | `test:pytest` | test command above; test report and coverage shown on the merge request; fails below 85 % |
-| `verify` | `security:dependencies` | `pip-audit -r requirements.txt` (fails on known vulnerabilities) |
-| `verify` | `security:secrets` | `gitleaks` over the full history of the commit (fails on findings) |
-| `verify` | `lint:k8s` | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
-| `build` | `image:verify` (merge requests) | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
-| `build` | `image:publish` (`main`) | the same checks, then keyless login (Workload Identity Federation) and push to Artifact Registry as `<short SHA>`; digest saved in `build.env` |
-| `release` | `release:retag` (tags `v*`) | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
+```mermaid
+flowchart LR
+    subgraph gate["validate · lint · security · test (in parallel)"]
+        V["check:version"]
+        L["lint:python · lint:dockerfile · lint:shell · lint:k8s · lint:terraform"]
+        S["security:dependencies · security:secrets"]
+        T["test:pytest"]
+    end
+    gate --> B["build<br/>image:verify (MR) / image:publish (main)"]
+    B --> DS["staging<br/>deploy:staging → smoke:staging"]
+    DS -- "manual" --> DP["production<br/>deploy:production → smoke:production"]
+```
 
-Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). `image:verify` and `image:publish` start only after every `verify` job except `lint:terraform` has passed. Each commit on `main` is built once; deployments will use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
+| Stage | Job | When | Runs |
+|---|---|---|---|
+| `validate` | `check:version` | MR, main, branch | `ci/check_version.sh`: `VERSION` is SemVer and has a `CHANGELOG.md` section |
+| `lint` | `lint:python` | MR, main, branch | `ruff check .` and `ruff format --check .` |
+| `lint` | `lint:dockerfile` | MR, main, branch | `hadolint Dockerfile` |
+| `lint` | `lint:shell` | MR, main, branch | `shellcheck` on all scripts in `ci/` and `infra/` |
+| `lint` | `lint:k8s` | MR, main, branch | `ci/validate_k8s.sh`: render both Kustomize overlays, kubeconform (strict, incl. GKE resources), security and readiness-probe checks |
+| `lint` | `lint:terraform` | MR, main, branch | `terraform fmt`/`validate`, tflint, Trivy misconfiguration scan (no cloud access) |
+| `security` | `security:dependencies` | MR, main, branch | `pip-audit -r requirements.txt` |
+| `security` | `security:secrets` | MR, main, branch | `gitleaks` over the full history of the commit |
+| `test` | `test:pytest` | MR, main, branch | tests with JUnit and coverage reports on the merge request; fails below 85 % |
+| `build` | `image:verify` | MR | `ci/build_and_test_image.sh`: build, size check (≤ 200 MB), container smoke test, Trivy scan — nothing is pushed |
+| `build` | `image:publish` | main | the same checks, then keyless login and push to Artifact Registry as `<short SHA>`; digest saved in `build.env` |
+| `staging` | `deploy:staging` | main, automatic | `ci/deploy.sh staging`: deploy the digest to `bitecheck-stage`, wait for the rollout, undo it automatically if it fails |
+| `staging` | `smoke:staging` | main, automatic | `ci/smoke_test.sh` against `https://bitecheck-stage.sulemanb.com`: commit and environment, allergens, page, valid TLS |
+| `staging` | `rollback:staging` | main, manual | `ci/rollback.sh staging` (`kubectl rollout undo`), then smoke test |
+| `production` | `deploy:production` | main, **manual** | the same digest to `bitecheck-prod`; can only start after `smoke:staging` passed |
+| `production` | `smoke:production` | main, automatic | smoke test against `https://bitecheck.sulemanb.com` |
+| `production` | `rollback:production` | main, manual | `ci/rollback.sh production`, then smoke test |
+| `release` | `release:retag` | tags `v*` | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
+
+All quality-gate jobs start at the same time; the stages only group them. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
+
+**How a change reaches production:** merge request (pipeline green, threads resolved) → merge → `main` pipeline builds and publishes the image → `deploy:staging` and `smoke:staging` run automatically → the maintainer checks staging and clicks **`deploy:production`** (the pipeline shows *blocked* until then) → `smoke:production`. For a release, the maintainer then creates the tag `v<VERSION>` on that commit.
+
+**Rolling back:**
+1. *Automatic:* a rollout that does not become ready within 180 s is undone by `deploy.sh`; the old pods keep serving and the job fails.
+2. *Manual, Kubernetes level:* start `rollback:staging` / `rollback:production` in a `main` pipeline (`kubectl rollout undo` to the previous revision).
+3. *Manual, GitLab level:* *Operate → Environments →* environment *→* an older deployment *→ Re-deploy*. It re-runs that deploy job with its own image digest.
+
+A failed smoke test does not roll back automatically (it can be a load balancer or DNS problem); the manual rollback is then available.
 
 **Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
 
