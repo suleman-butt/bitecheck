@@ -51,9 +51,37 @@ variables:
 default:
   interruptible: true
 
+# Files that change the application, the image, the pipeline or the infrastructure.
+# A push that touches none of them (README, docs/, CHANGELOG, ...) runs only
+# check:version and security:secrets: no tests, no image, no deployment (DR-077).
+.code_paths: &code_paths
+  - app/**/*
+  - tests/**/*
+  - ci/**/*
+  - k8s/**/*
+  - infra/**/*.{tf,hcl,sh}
+  - Dockerfile
+  - .dockerignore
+  - .trivyignore
+  - .gitlab-ci.yml
+  - requirements.txt
+  - requirements-dev.txt
+  - pyproject.toml
+  - VERSION
+
 # Quality-gate jobs run in MR, main and branch pipelines, not in tag pipelines.
-# needs: [] lets them start at once (DR-065).
+# needs: [] lets them start at once (DR-065). Only when code changed (DR-077).
 .verify:
+  stage: lint-test-security
+  needs: []
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - changes: *code_paths
+
+# Also for documentation-only changes: cheap, and a secret pasted into a README
+# must still be caught.
+.verify_always:
   stage: lint-test-security
   needs: []
   rules:
@@ -102,7 +130,7 @@ lint:shell:
     - shellcheck $files
 
 check:version:
-  extends: .verify
+  extends: .verify_always
   image: $PYTHON_IMAGE
   timeout: 5m
   script:
@@ -136,7 +164,7 @@ security:dependencies:
     - pip-audit --progress-spinner off --desc on -r requirements.txt
 
 security:secrets:
-  extends: .verify
+  extends: .verify_always
   image:
     name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
@@ -271,6 +299,7 @@ image:verify:
   image: docker:${DOCKER_VERSION}-cli
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *code_paths
   before_script:
     # Tools for the scripts, from the Alpine release of the pinned docker image (DR-031).
     - apk add --no-cache bash~5.3 curl~8.23 jq~1.8
@@ -295,6 +324,7 @@ image:publish:
   image: google/cloud-sdk:${GCLOUD_VERSION}-alpine
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *code_paths
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: https://gitlab.com
@@ -326,6 +356,7 @@ image:publish:
 .main_only:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *code_paths
 
 .kube:
   image: google/cloud-sdk:${GCLOUD_VERSION}-alpine
@@ -387,6 +418,7 @@ rollback:staging:
   needs: []
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *code_paths
       when: manual
       allow_failure: true
   resource_group: staging
@@ -409,6 +441,7 @@ deploy:production:
       artifacts: false
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *code_paths
       when: manual
       allow_failure: false
   resource_group: production
@@ -432,6 +465,7 @@ rollback:production:
   needs: []
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *code_paths
       when: manual
       allow_failure: true
   resource_group: production
