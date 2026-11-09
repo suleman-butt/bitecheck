@@ -489,3 +489,35 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Open points
 - M11: demos D2, D1 (release `1.1.0`, zero-downtime loop AC-K-09.2) and D3 (automatic undo AC-CI-10.3, Re-deploy AC-CI-10.5, contained rollout AC-K-09.3); screenshots (pipeline graph, environments page); README badges; DORA metrics.
+
+---
+
+## M11 — Demonstrations, releases 1.1.0 and 1.2.0 (SPEC-02, 2026-11-09)
+
+### What was done
+- **D2 (broken change):** MR !19 reported allergen traces as `contains`. `test:pytest` failed (4 tests), GitLab blocked the merge, no image was built; MR closed unmerged, branch deleted.
+- **D1 (feature + release 1.1.0):** vegan / vegetarian badge from Open Food Facts `ingredients_analysis_tags` (DR-067; new response field `diet`, badges on the result card, 12 new tests, 209 in total, coverage 99.5 %), `VERSION` 1.1.0, CHANGELOG `[1.1.0]` covering all work since 1.0.0. Merged (MR !20) → staging automatically → production by click → tag `v1.1.0` by hand → `release:retag`.
+- **Automatic releases** (MR !21, DR-068): `release:publish` creates tag `v<VERSION>` and a GitLab Release with the CHANGELOG notes after `smoke:production`, when the merge changed `VERSION`; job token, no new secret.
+- **D3 (failed release):** MR !22 referenced a missing Secret key in the staging overlay (DR-069); CI green, staging rollout undone automatically, production skipped; reverted with MR !23.
+- **Release 1.2.0** (MR !24): light blue design (contrast kept at WCAG AA, verdict colours unchanged), tag pipelines named "Release v<VERSION>". First real run of `release:publish`: tag `v1.2.0`, GitLab Release "BiteCheck 1.2.0" and the version image tag were all created by the pipeline.
+- Zero-downtime measurements with a request loop and a baseline (DR-070); evidence Tables 1–4 completed; DORA-style metrics; decision records DR-067 to DR-071; README badges.
+
+### Verification
+- **D2:** MR pipeline 3046023515 failed in 39 s; "Merge blocked: 1 check failed — Pipeline must succeed" (owner's screenshot).
+- **D1:** `main` pipeline 3046091396; staging loop 651/651 × 200 while the commit switched; both environments on digest `sha256:ae9cb0ec…8d9d`; `/version` → `1.1.0` on both URLs; badge checked in the browser (Twix ice cream → "Not vegan"). Tag pipeline 3046177341: image carries `3ec90c88` and `v1.1.0` (AC-CI-09.1).
+- **D3:** `main` pipeline 3046234859: `ProgressDeadlineExceeded`, `couldn't find key OFF_STAGING_TOKEN`, automatic `rollout undo`, job failed, smoke and production skipped; loop 1,287/1,288 × 200, all from the old version. Revert deployed by pipeline 3046292618.
+- **1.2.0:** `main` pipeline 3046368810 → `release:publish` `Created v1.2.0 on ed34647d` → tag pipeline 3046401630 "Release v1.2.0" → image `ed34647d` + `v1.2.0` on `sha256:267f5793…795f`. Both URLs serve 1.2.0 with the blue stylesheet.
+- **Lead time** branch push → production smoke about 16 min (median of three); production change failure rate 0/3 (Table 3).
+
+### Problems and workarounds
+- **GitLab infrastructure error:** in pipeline 3046091396 `lint:shell` failed while fetching the repository (`HTTP 500`, `expected flush after ref listing`); the gate correctly stopped the build. The owner retried the job, and the pipeline continued.
+- **One stalled request per rollout** in two of three measured rollouts, at the moment a new endpoint was attached to the load balancer; baseline without deployment clean (DR-070). The first loop did not record curl's exit code; it was added for the later runs.
+- **"Version tag missing" in the console:** Artifact Registry's version list shows only one tag per image; `gcloud artifacts docker tags list` and the image detail page show both. `main` pipelines are shown as "In main", because the version is only known from the tag pipeline (DR-068, DR-071).
+- **Page still green after 1.2.0:** the browser had cached the old `styles.css`; a hard reload showed the blue design. Both URLs served the new stylesheet.
+- **Compute minutes:** about 88 of 400 were left; the 1.2.0 branch was pushed with `ci.skip`, and three manual checks were left out (DR-071).
+- **Local test server:** `APP_ENV=development` is not an allowed value (`local`, `staging`, `production`); started with `APP_ENV=local`.
+
+### Open points
+- Owner: screenshots (pipeline graph `main`, environments page, phone result card with the blue design), AC-K-10.2 real costs from 2026-11-15, teardown after the assessment (`terraform destroy` in `platform`, DNS records, email routing, GitLab token).
+- Not done by decision (DR-071): AC-CI-10.5, AC-T-08.3, AC-T-08.4.
+
