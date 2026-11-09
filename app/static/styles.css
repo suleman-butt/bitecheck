@@ -1,13 +1,13 @@
 /* BiteCheck — mobile-first, no inline styles (CSP style-src 'self'). */
 
 :root {
-  --bg: #f5f6f4;
+  --bg: #e6f1fb;             /* light blue; text 14.5:1, muted 6.8:1 */
   --card: #ffffff;
   --text: #1c1f1d;
   --muted: #4d5450;          /* 7.6:1 on white */
   --border: #c9cec9;
-  --primary: #1f5f3a;        /* 7.9:1 with white text */
-  --primary-hover: #174a2d;
+  --primary: #1d4e89;        /* 8.4:1 with white text, 7.3:1 on --bg */
+  --primary-hover: #163c6a;
   --focus: #1a56db;
   --contains-bg: #a3121f;    /* white text 7.2:1 */
   --may-bg: #ffe08a;         /* dark text 13:1 */
