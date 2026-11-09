@@ -4,7 +4,8 @@
 #   to Artifact Registry.
 # staging: automatic deployment of that digest + smoke test through HTTPS.
 # production: manual deployment of the same digest after the staging smoke test.
-# release: SemVer tag on the existing image (tag pipelines).
+# release: SemVer tag on the existing image (tag pipelines). The tag itself is created
+#   by release:publish after production is verified, when VERSION changed.
 # All images and tools are pinned (DR-031).
 
 workflow:
@@ -437,6 +438,19 @@ rollback:production:
     - bash ci/rollback.sh production
     - apk add --no-cache jq~1.8
     - bash ci/smoke_test.sh "$PRODUCTION_URL" production
+
+# After production is verified: tag v<VERSION> + GitLab Release, only when the
+# merged change bumped VERSION. The tag pipeline then runs release:retag (DR-068).
+release:publish:
+  extends: .smoke
+  stage: production
+  needs: [smoke:production]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - VERSION
+  script:
+    - bash ci/publish_release.sh
 
 # Adds the SemVer tag to the image a main pipeline built for this commit. No rebuild.
 release:retag:
