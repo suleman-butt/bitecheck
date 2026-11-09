@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.allergens import map_off_tags
-from app.models import Product
+from app.models import Diet, DietStatus, Product
 
 IMAGE_URL_PREFIX = "https://images.openfoodfacts.org/"
 NUTRISCORE_GRADES = frozenset("abcde")
@@ -38,6 +38,22 @@ def _nutriscore(value: object) -> str | None:
     return grade if grade in NUTRISCORE_GRADES else None
 
 
+def _diet_status(tags: set[str], diet: str) -> DietStatus:
+    # A negative tag wins over a doubtful or positive one (DR-067).
+    if f"en:non-{diet}" in tags:
+        return "no"
+    if f"en:maybe-{diet}" in tags:
+        return "maybe"
+    if f"en:{diet}" in tags:
+        return "yes"
+    return "unknown"
+
+
+def _diet(value: object) -> Diet:
+    tags = {tag.strip().lower() for tag in _tags(value) if isinstance(tag, str)}
+    return Diet(vegan=_diet_status(tags, "vegan"), vegetarian=_diet_status(tags, "vegetarian"))
+
+
 def normalise_product(product: Mapping[str, Any], requested_barcode: str) -> Product:
     """`product` is the `product` object of an OFF v2 response."""
     ingredients_text = _text(product.get("ingredients_text"))
@@ -52,5 +68,6 @@ def normalise_product(product: Mapping[str, Any], requested_barcode: str) -> Pro
         ingredients_text=ingredients_text,
         allergens=map_off_tags(allergens_tags),
         traces=map_off_tags(_tags(product.get("traces_tags"))),
+        diet=_diet(product.get("ingredients_analysis_tags")),
         data_quality="complete" if ingredients_text or allergens_tags else "incomplete",
     )

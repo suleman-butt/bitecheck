@@ -4,6 +4,7 @@
     "allergens_tags": ["en:milk", "en:nuts", "en:soybeans"],
     "brands": "Ferrero",
     "code": "3017624010701",
+    "ingredients_analysis_tags": ["en:palm-oil-content-unknown", "en:vegan-status-unknown", "en:vegetarian-status-unknown"],
     "image_front_small_url": "https://images.openfoodfacts.org/images/products/301/762/401/0701/front_en.54.200.jpg",
     "ingredients_text": "sugar, palm oil, hazelnuts, skimmed milk powder, fat reduced cocoa, emulsifier, vanillin.",
     "nutriscore_grade": "e",

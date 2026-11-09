@@ -184,6 +184,18 @@ main,
 .nutriscore-d { background: #ee8100; color: #1c1f1d; }
 .nutriscore-e { background: #c62d12; color: #ffffff; }
 
+.diet { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0 0; }
+.diet-badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.diet-yes { background: var(--none-bg); color: #ffffff; }
+.diet-maybe { background: var(--may-bg); color: var(--may-text); }
+.diet-no, .diet-unknown { background: var(--unknown-bg); color: var(--text); }
+
 .result h3 { margin: 1rem 0 0.25rem; font-size: 1rem; }
 
 .allergen-results { list-style: none; padding: 0; margin: 0 0 1rem; }

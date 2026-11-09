@@ -30,6 +30,7 @@ def test_ac_12_1_found_contains_fixture() -> None:
         ),
         "allergens": ["soybeans", "milk", "nuts"],
         "traces": [],
+        "diet": {"vegan": "unknown", "vegetarian": "unknown"},
         "data_quality": "complete",
     }
 
@@ -38,6 +39,8 @@ def test_ac_12_1_found_traces_fixture() -> None:
     product = normalise_product(_fixture_product("found_traces.json"), "96385074")
     assert product.allergens == []
     assert product.traces == ["peanuts", "nuts"]
+    assert product.diet.vegan == "yes"
+    assert product.diet.vegetarian == "yes"
     assert product.brand == "Example Bakery"
     assert product.data_quality == "complete"
 
@@ -73,6 +76,7 @@ def test_ac_12_1_empty_product_uses_all_fallbacks() -> None:
         "ingredients_text": None,
         "allergens": [],
         "traces": [],
+        "diet": {"vegan": "unknown", "vegetarian": "unknown"},
         "data_quality": "incomplete",
     }
 
@@ -184,3 +188,32 @@ def test_ac_12_1_tags_that_are_not_lists_are_ignored() -> None:
 )
 def test_ac_12_1_data_quality(product: dict, expected: str) -> None:
     assert normalise_product(product, "x").data_quality == expected
+
+
+# --- vegan / vegetarian from ingredients_analysis_tags (DR-067) ---------------------
+
+
+@pytest.mark.parametrize(
+    ("tags", "vegan", "vegetarian"),
+    [
+        (["en:vegan", "en:vegetarian"], "yes", "yes"),
+        (["en:palm-oil", "en:non-vegan", "en:vegetarian"], "no", "yes"),
+        (["en:non-vegan", "en:non-vegetarian"], "no", "no"),
+        (["en:maybe-vegan", "en:maybe-vegetarian"], "maybe", "maybe"),
+        (["en:vegan-status-unknown", "en:vegetarian-status-unknown"], "unknown", "unknown"),
+        ([" EN:Vegan "], "yes", "unknown"),
+        (["en:vegan", "en:non-vegan"], "no", "unknown"),
+        (["en:vegan", "en:maybe-vegan"], "maybe", "unknown"),
+        ([], "unknown", "unknown"),
+        ("en:vegan", "unknown", "unknown"),
+        ([None, 3, "en:vegetarian"], "unknown", "yes"),
+    ],
+)
+def test_diet_from_ingredients_analysis_tags(tags: object, vegan: str, vegetarian: str) -> None:
+    diet = normalise_product({"ingredients_analysis_tags": tags}, "x").diet
+    assert (diet.vegan, diet.vegetarian) == (vegan, vegetarian)
+
+
+def test_diet_missing_field_is_unknown() -> None:
+    diet = normalise_product({}, "x").diet
+    assert (diet.vegan, diet.vegetarian) == ("unknown", "unknown")

@@ -1,6 +1,6 @@
 # BiteCheck — Check before you bite
 
-BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
+BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
 
 ![BiteCheck result card](docs/screenshot-result.png)
 
