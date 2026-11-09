@@ -212,6 +212,10 @@ All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publ
 2. *Manual, Kubernetes level:* start `rollback:staging` / `rollback:production` in a `main` pipeline (`kubectl rollout undo` to the previous revision).
 3. *Manual, GitLab level:* *Operate → Environments →* environment *→* an older deployment *→ Re-deploy*. It re-runs that deploy job with its own image digest.
 
+**Google Cloud access:** jobs authenticate without keys. Each job that needs Google Cloud receives a short-lived GitLab ID token, which Workload Identity Federation exchanges for a token of one of two service accounts: `bitecheck-ci-publisher` (push images) or `bitecheck-ci-deployer` (deploy to GKE). Google accepts only tokens from protected refs of this project, so merge-request pipelines have no cloud access. No service-account key exists. Details: [infra/terraform/README.md](infra/terraform/README.md).
+
+**CI/CD variables** (*Settings → CI/CD → Variables*, all **Protected**, none secret): `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_SA_PUBLISHER`, `GCP_SA_DEPLOYER` (from `terraform output` in `foundation`), `GKE_CLUSTER_NAME`, `GKE_LOCATION` (from `platform`), `STAGING_URL`, `PRODUCTION_URL`. The image path is derived from them; the only runtime secret is a Kubernetes Secret (DR-075).
+
 A failed smoke test does not roll back automatically (it can be a load balancer or DNS problem); the manual rollback is then available.
 
 **Demonstrated** (details in [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md)):
@@ -247,7 +251,7 @@ Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE
 
 ## Kubernetes deployment
 
-BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Deployments by the pipeline follow (SPEC-02 M10); until then images were deployed by hand.
+BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Every merge to `main` is deployed to staging by the pipeline; production follows after a click (see CI/CD). The first images were deployed by hand before the deployment jobs existed.
 
 ```mermaid
 flowchart LR

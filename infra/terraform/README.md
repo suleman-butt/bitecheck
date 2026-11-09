@@ -70,7 +70,7 @@ Copy the outputs into GitLab → *Settings → CI/CD → Variables*. Mark every 
 | `GCP_SA_PUBLISHER` | `gcp_sa_publisher` |
 | `GCP_SA_DEPLOYER` | `gcp_sa_deployer` |
 
-`GKE_CLUSTER_NAME`, `GKE_LOCATION`, `STAGING_URL` and `PRODUCTION_URL` come with the `platform` module and the Kubernetes setup.
+`GKE_CLUSTER_NAME` and `GKE_LOCATION` come from the `platform` outputs (below). `STAGING_URL` (`https://bitecheck-stage.sulemanb.com`) and `PRODUCTION_URL` (`https://bitecheck.sulemanb.com`) are set by hand, also Protected.
 
 ## Platform (cluster)
 
