@@ -196,11 +196,12 @@ flowchart LR
 | `production` | `deploy:production` | main, **manual** | the same digest to `bitecheck-prod`; can only start after `smoke:staging` passed |
 | `production` | `smoke:production` | main, automatic | smoke test against `https://bitecheck.sulemanb.com` |
 | `production` | `rollback:production` | main, manual | `ci/rollback.sh production`, then smoke test |
+| `production` | `release:publish` | main, after `smoke:production`, only if `VERSION` changed | `ci/publish_release.sh`: creates the tag `v<VERSION>` and a GitLab Release with the CHANGELOG section as notes |
 | `release` | `release:retag` | tags `v*` | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
 
 All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
 
-**How a change reaches production:** merge request (pipeline green, threads resolved) → merge → `main` pipeline builds and publishes the image → `deploy:staging` and `smoke:staging` run automatically → the maintainer checks staging and clicks **`deploy:production`** (the pipeline shows *blocked* until then) → `smoke:production`. For a release, the maintainer then creates the tag `v<VERSION>` on that commit.
+**How a change reaches production:** merge request (pipeline green, threads resolved) → merge → `main` pipeline builds and publishes the image → `deploy:staging` and `smoke:staging` run automatically → the maintainer checks staging and clicks **`deploy:production`** (the pipeline shows *blocked* until then) → `smoke:production`. If the change bumped `VERSION`, `release:publish` then creates the tag `v<VERSION>` and the GitLab Release automatically, and the tag pipeline adds the version tag to the image. Clicking `deploy:production` is the release decision; there is no separate tagging step.
 
 **Rolling back:**
 1. *Automatic:* a rollout that does not become ready within 180 s is undone by `deploy.sh`; the old pods keep serving and the job fails.

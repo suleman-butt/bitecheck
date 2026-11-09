@@ -664,3 +664,16 @@ Status is `Accepted` unless marked otherwise.
   - The badge is information only and does not change the allergen verdict (SPEC-01 §7: BiteCheck never calls a product "safe").
   - `VERSION` 1.1.0 (new, backwards-compatible field: minor release); the CHANGELOG section `[1.1.0]` also contains all pipeline and infrastructure work since 1.0.0.
 - **Consequences:** Many products have both statuses `unknown` in Open Food Facts, so the neutral badge will be common. Clients that ignore unknown fields are unaffected by the new field.
+
+## DR-068 — Release tag created by the pipeline after production
+
+- **Date:** 2026-11-09 · **Milestone:** M11 · **Status:** Accepted
+- **Context:** SPEC-02 §9.3 has the owner create the tag `v<VERSION>` by hand after a version is in production. In demo D1 the owner found this an error-prone extra step: the version has to be looked up and typed, and a forgotten tag leaves a release without a version-tagged image.
+- **Options:** keep the manual tag; tag on every merge that changes `VERSION` (before production — a release that may never reach production); **tag after the production smoke test, only when `VERSION` changed**.
+- **Decision:**
+  - Job `release:publish` (stage `production`) needs `smoke:production` and runs only in `main` pipelines whose push changed `VERSION` (`rules: changes`). `ci/publish_release.sh` reads `VERSION`, extracts the `CHANGELOG.md` section `[<VERSION>]` and calls the Releases API, which creates tag `v<VERSION>` on the pipeline's commit and a GitLab Release "BiteCheck <VERSION>" with those notes.
+  - Authentication with the job token (`JOB-TOKEN`): the job acts with the rights of the pipeline's user (a Maintainer), who may create protected `v*` tags. No project access token, no new secret.
+  - If a release with that tag exists for the same commit, the job succeeds without changes (re-run); for a different commit it fails, because a published version is never moved.
+  - The new tag starts a tag pipeline as before; `release:retag` checks it against `VERSION` and adds it to the existing image (DR-056).
+  - Clicking `deploy:production` is the release decision; no separate step is left.
+- **Consequences:** Every version that reaches production gets its tag, release notes and image tag automatically; versions that never pass the production smoke test get no tag. `v1.1.0` was created by hand, because 1.1.0 was already in production when the job was added (its `main` pipeline had no `release:publish`).

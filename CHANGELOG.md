@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- Automatic releases: `release:publish` creates the tag `v<VERSION>` and a GitLab Release with the CHANGELOG notes after the production smoke test, whenever a merge changed `VERSION` (`ci/publish_release.sh`).
+
 ## [1.1.0] - 2026-11-09
 
 Continuous deployment to Google Kubernetes Engine (SPEC-02 M7–M10, SPEC-03, SPEC-04) and a vegan / vegetarian badge.
