@@ -678,3 +678,38 @@ Status is `Accepted` unless marked otherwise.
   - Clicking `deploy:production` is the release decision; no separate step is left.
   - Tag pipelines are named "Release v<VERSION>" (`workflow:name`), so releases stand out in the pipeline list; other pipelines keep GitLab's default (commit title). `main` pipelines cannot show the version, because GitLab evaluates names before any file of the commit is read.
 - **Consequences:** Every version that reaches production gets its tag, release notes and image tag automatically; versions that never pass the production smoke test get no tag. `v1.1.0` was created by hand, because 1.1.0 was already in production when the job was added (its `main` pipeline had no `release:publish`).
+
+## DR-069 — Demo D3: a missing Secret key as the failure that only the cluster sees
+
+- **Date:** 2026-11-09 · **Milestone:** M11 · **Status:** Accepted
+- **Context:** SPEC-02 §11 asks for a release that passes every CI check but whose pods never become ready in the cluster, to show the Kubernetes-level safety net; the container smoke test (§8.2) already stops images that are never ready ("shift-left").
+- **Options:** the staging overlay references a Secret key that does not exist; a readiness failure that depends on `APP_ENV=staging` (needs application code that exists only for the demo).
+- **Decision:** The staging patch adds `env OFF_STAGING_TOKEN` from `secretKeyRef` `bitecheck-off-auth` / `OFF_STAGING_TOKEN`, a key that does not exist (MR !22). kubeconform cannot know the contents of a Secret, the image is unchanged, so all CI checks pass; in the cluster the pod stays in `CreateContainerConfigError`. Only the staging overlay is touched, so production could not be affected even by mistake. Reverted with GitLab's *Revert* button immediately afterwards (MR !23).
+- **Consequences:** The demo shows the progress deadline, the automatic `rollout undo` in `deploy.sh`, the failed job and the skipped production stage, with the old pods serving throughout (AC-CI-10.3, AC-K-09.3).
+
+## DR-070 — "Zero downtime" measured: one stalled request when the load balancer adds an endpoint
+
+- **Date:** 2026-11-09 · **Milestone:** M11 · **Status:** Accepted (finding)
+- **Context:** AC-K-09.2 asks for a `curl` loop (one request every 0.5 s against `/version`) during a rolling update without non-200 responses.
+- **Measurements** (client: the owner's PC in Germany; timeout 3 s):
+  | Run | Requests | Result |
+  |---|---|---|
+  | D1, staging rollout 1.1.0 | 651 | 651 × 200 |
+  | D1, production rollout 1.1.0 | 332 | 331 × 200, 1 without answer (16:53:22) |
+  | D3, staging failed release | 1,288 | 1,287 × 200, 1 without answer (17:21:40, curl exit code 28 = timeout) |
+  | Baseline, production, no deployment (10 min) | 644 | 644 × 200, none slower than 1 s |
+- **Analysis:** Both stalled requests coincide, within a few seconds of clock difference, with the moment a **new** pod was created and its endpoint attached to the load balancer's network endpoint group (events `Attach 1 network endpoint(s)`); in neither case had an old pod been stopped, and in D3 the old pods were never touched. Without a deployment no request failed. The cause is therefore most likely the reprogramming of the Google load balancer when an endpoint is added, not missing capacity (`maxUnavailable: 0`, readiness gate, preStop pause).
+- **Decision:** The rolling update is accepted as zero-downtime in the sense of "no outage and no capacity gap" (staging: 651/651). The single stalled request per rollout is reported as a limitation of this setup, not hidden. Clients with a retry (browsers, HTTP libraries) would not notice it.
+- **Future work:** more and longer measurements; GKE Gateway API with a regional load balancer (DR-064); a client-side retry for the page's API calls.
+
+## DR-071 — Acceptance criteria left out at the end of the project
+
+- **Date:** 2026-11-09 · **Milestone:** M11 · **Status:** Accepted
+- **Context:** At the end of M11 the owner decided, for time and GitLab compute minutes (about 88 of 400 left), not to perform three manual checks.
+- **Decision:**
+  - **AC-CI-10.5 (GitLab *Re-deploy*)** — not demonstrated. Rollback paths 1 (automatic undo, D3) and the documentation of paths 2 and 3 remain; path 2 (`rollback:<env>` jobs) exists in every `main` pipeline but was not run either.
+  - **AC-T-08.3 (Terraform drift)** — not demonstrated. `terraform plan` was idempotent in both modules (AC-T-08.2).
+  - **AC-T-08.4 (destroy and recreate of `platform`)** — not performed before submission; it would have needed new static IPs, new DNS records and new certificates. The destroy path is exercised at teardown after the assessment. SPEC-03 AC-K-07.3, which it replaced, is therefore not covered either.
+  - **Version visible everywhere** — the owner would like the version in the name of every pipeline and as the visible image tag in Artifact Registry. `main` pipelines cannot read `VERSION` before they start, and the console shows one tag per image in its list; the version is visible in tag pipelines ("Release v1.2.0"), in GitLab Releases and on the image's detail page. A version tag at publish time (e.g. `1.2.0-<sha>`) or a pipeline name from a CI variable kept in sync with `VERSION` are future work.
+- **Consequences:** The evidence lists these criteria as "Not done" with this record as the reason; the report discusses them as limitations.
+

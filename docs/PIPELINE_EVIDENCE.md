@@ -67,6 +67,28 @@ Newest at the bottom.
 | 2026-11-08 | 3042182760 | branch | `b31a284` | passed | 39 s | — | — | M10 evidence |
 | 2026-11-08 | 3042186739 | MR !17 | `b31a284` | passed | 107 s | — | — | M10 evidence |
 | 2026-11-08 | 3042193118 | main | `ec9b8f8` | blocked (production not started) | 277 s to `smoke:staging` | — | **staging** | Merge of MR !17 (docs only): published and deployed to staging automatically; production left on `78dadd1` on purpose |
+| 2026-11-08 | 3042203566 | branch | `f179803` | passed | 31 s | — | — | One gate stage `lint-test-security` |
+| 2026-11-08 | 3042205487 | MR !18 | `f179803` | passed | — | — | — | One gate stage |
+| 2026-11-08 | 3042208837 | main | `4729956` | blocked (production not started) | 272 s | — | **staging** | Merge of MR !18: stages `lint-test-security`, `build`, `staging`, `production` |
+| 2026-11-09 | 3045992122 | branch | `2780e0a` | failed | 38 s | `test:pytest` | — | **D2:** traces reported as `contains`; 4 failed, 193 passed; `image:verify` not reached |
+| 2026-11-09 | 3046008929 | branch | `cd545de` | passed | 38 s | — | — | D1: vegan / vegetarian badge, 1.1.0 |
+| 2026-11-09 | 3046023515 | MR !19 | `2780e0a` | failed | 39 s | `test:pytest` | — | **D2:** "Merge blocked: Pipeline must succeed"; `image:verify` skipped; MR closed unmerged |
+| 2026-11-09 | 3046042835 | MR !20 | `cd545de` | passed | 133 s | — | — | D1 |
+| 2026-11-09 | 3046091396 | main | `3ec90c8` | passed after retry | 555 s (incl. retry and manual click) | `lint:shell` (first try) | **staging**, **production** | **D1, 1.1.0.** First `lint:shell` failed in `git fetch` (`HTTP 500` from GitLab, infrastructure); retried job 17870736915 passed. `image:publish` 121 s, `deploy:staging` 135 s, `smoke:staging` 9 s, `deploy:production` 209 s, `smoke:production` 19 s |
+| 2026-11-09 | 3046167150 | branch | `4aa88fc` | passed | 27 s | — | — | Automatic release job |
+| 2026-11-09 | 3046177341 | tag `v1.1.0` | `3ec90c8` | passed | 49 s | — | — | `release:retag` (job 17871326397): `v1.1.0` added to `sha256:ae9cb0ec…8d9d`; tag created by hand |
+| 2026-11-09 | 3046180153 | MR !21 | `4aa88fc` | passed | 113 s | — | — | Automatic release job |
+| 2026-11-09 | 3046193272 | main | `0404104` | blocked (production not started) | 296 s | — | **staging** | Merge of MR !21 |
+| 2026-11-09 | 3046218061 | branch | `18eebb0` | passed | 35 s | — | — | **D3:** passes all CI checks |
+| 2026-11-09 | 3046225720 | MR !22 | `18eebb0` | passed | 118 s | — | — | D3 |
+| 2026-11-09 | 3046234859 | main | `9379d54` | failed | 396 s | `deploy:staging` | — (rolled back) | **D3:** `ProgressDeadlineExceeded`, automatic `rollout undo` (job 17871762619, 243 s); smoke and production skipped |
+| 2026-11-09 | 3046282338 | branch | `15cadf4` | passed | 41 s | — | — | Revert of D3 (GitLab revert branch) |
+| 2026-11-09 | 3046284286 | MR !23 | `15cadf4` | passed | 110 s | — | — | Revert of D3 |
+| 2026-11-09 | 3046292618 | main | `0bce317` | blocked (production not started) | 288 s | — | **staging** | Merge of MR !23: staging healthy again with the revert |
+| 2026-11-09 | 3046348747 | branch | `036c01f` | skipped (`ci.skip`) | — | — | — | 1.2.0; pushed without pipeline to save compute minutes |
+| 2026-11-09 | 3046362453 | MR !24 | `036c01f` | passed | 113 s | — | — | 1.2.0: light blue design, named release pipelines |
+| 2026-11-09 | 3046368810 | main | `ed34647` | passed | 494 s (incl. manual click) | — | **staging**, **production** | **1.2.0.** `image:publish` 121 s, `deploy:staging` 125 s, `smoke:staging` 21 s, `deploy:production` 147 s, `smoke:production` 20 s, **`release:publish`** 21 s (job 17872837611): `Created v1.2.0 on ed34647d` + GitLab Release |
+| 2026-11-09 | 3046401630 | tag `v1.2.0` | `ed34647` | passed | 37 s | — | — | Pipeline named **"Release v1.2.0"**; `release:retag` added `v1.2.0` to `sha256:267f5793…795f`; tag created by the pipeline |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -75,7 +97,7 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC | Evidence | Result |
 |---|---|---|
 | AC-CI-01.1 *(manual)* | `git push origin ci/m7-quality-gate:main` → `remote: GitLab: You are not allowed to push code to protected branches on this project.` `! [remote rejected] … (pre-receive hook declined)` (2026-10-28). Screenshot: `ac-ci-01-1-push-rejected.png` (owner) | Passed |
-| AC-CI-01.2 *(manual)* | Demo D2 | Pending (after M8) |
+| AC-CI-01.2 *(manual)* | **D2**, MR !19: pipeline 3046023515 failed in `test:pytest` (4 failed, e.g. `test_ac_11_2_trace_only_is_may_contain`); MR page: "Merge blocked: 1 check failed — Pipeline must succeed"; no image built (`image:verify` skipped). MR closed unmerged. Screenshot by owner | Passed |
 | AC-CI-02.1 | MR !1 opened → only pipeline 3001174992 (`merge_request_event`); a later push to the MR branch → only 3001185087, no `push` pipeline for `ci/m7-quality-gate` | Passed |
 | AC-CI-02.2 | Pipelines 3001174992, 3001185087 and 3040122460 (with `image:verify`): no job declares `id_tokens` or uses Google Cloud credentials; `image:verify` builds, tests and scans locally and pushes nothing. With publishing added: MR !9 pipelines 3040318411 and 3040320949 contain neither `image:publish` nor `release:retag` (the only jobs with `id_tokens`) | Passed |
 | AC-CI-03.1 | Stages in the pipeline graph: `lint-test-security`, `build`, `staging`, `production` (`release` in tag pipelines); the spec's single `verify` stage under a descriptive name, after a short-lived layout with four gate stages (pipelines 3042161705–3042193118, DR-065). Screenshot by owner | Passed (screenshot by owner) |
@@ -107,15 +129,17 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-K-08.5 *(manual)* | `gcloud compute backend-services get-health`: production `HEALTHY` 10.60.128.146 and .147, staging `HEALTHY` 10.60.128.5 and .6 (health check `/health/ready`, BackendConfig) | Passed; console screenshot by owner |
 | AC-K-09.4 | 2026-11-08 15:16:37 UTC, `kubectl -n bitecheck-stage delete pod bitecheck-f869ff999-7s7vd` during a loop against `https://bitecheck-stage.sulemanb.com/version` every 0.5 s: replacement `bitecheck-f869ff999-4bwpk` ready, 2/2 ready again after **16 s**; loop: **107 requests, 107 × 200** | Passed |
 | AC-K-09.5 | `kubectl rollout history deployment/bitecheck`: staging revision 3 `pipeline 3042168360 commit 78dadd17 by suleman-butt` (earlier revisions: manual deploys of K2/K3); production revision 2, same text (job 17843417578) | Passed |
+| AC-K-09.2 | **D1** rollout of 1.1.0 to staging (pipeline 3046091396): loop against `https://bitecheck-stage.sulemanb.com/version` every 0.5 s from 16:40:02 to 16:50:07 UTC: **651 requests, 651 × 200**; `commit_sha` switched from `4729956b` to `3ec90c88` (mixed answers 16:48:37–16:49:00 while the pods were replaced one by one). Production rollout (same pipeline): 331 of 332 × 200, one request without answer at 16:53:22 while a new endpoint was added to the load balancer (DR-070). Baseline without deployment (production, 17:25–17:35): 644 × 200 | Passed (staging); production finding in DR-070 |
+| AC-K-09.3 | **D3**: new pod `CreateContainerConfigError`, never ready; the Deployment reported `Progressing False ProgressDeadlineExceeded`; the two old pods kept running (13–14 min old afterwards) and served every answered request | Passed |
 | AC-K-11.1 | `main` pipeline 3040227544 (merge of MR !7, `ab6587b`), job `lint:k8s` 17833040189 passed. Before: branch pipeline 3040198570 (job 17832880711) and MR pipeline 3040224490 (job 17833024607) | Passed |
 | AC-K-11.2 | Pipeline 3040203049, job `lint:k8s` 17832905199 failed: `FAIL: Deployment bitecheck, container bitecheck: no readinessProbe` (both overlays), `ERROR: Kubernetes manifest validation failed`; throwaway branch `throwaway/ac-k-11-2-no-readiness-probe` (`c36e37d`) removed the probe from `k8s/base/deployment.yaml`; all other jobs passed. Not merged; branch deleted from GitLab and locally on 2026-11-07 | Passed |
 | AC-CI-08.5 *(manual)* | `gcloud artifacts docker images list … --include-tags` → one image `sha256:865ddea0…12ab` with tag `30d10a69` (2026-11-07 17:03). `gcloud artifacts docker tags delete …:30d10a69` → `FAILED_PRECONDITION: cannot delete tag 30d10a69. The repository has enabled tag immutability`; tag unchanged | Passed |
-| AC-CI-09.1 | Needs a release tag on a commit with a published image; first with `v1.1.0` in demo D1 (DR-056) | Pending (M11) |
+| AC-CI-09.1 | Tag pipeline 3046177341: `v1.1.0` and `3ec90c88` → one digest `sha256:ae9cb0ec1cd4…8d9d`; tag pipeline 3046401630 ("Release v1.2.0"): `v1.2.0` and `ed34647d` → `sha256:267f5793020c…795f` (`gcloud artifacts docker tags list`). No rebuild | Passed |
 | AC-CI-10.1 | Merge of MR !16 → pipeline 3042168360 → `deploy:staging` (job 17843417575) ran without manual action. GitLab environments API: `staging` and `production` `available`, last deployment `success`, commit `78dadd17`, pipeline 3042168360. Environment page screenshot by owner | Passed |
 | AC-CI-10.2 | `deploy:production` (job 17843417578) logs the images of both namespaces: `bitecheck-stage` and `bitecheck-prod` both `…/bitecheck@sha256:b5cd98c5a5706db360d4b6c535a3ed1cca2ba61592506bb61cdb9eff9df49bf5` | Passed |
-| AC-CI-10.3 | Failed rollout with automatic undo: demo D3 | Pending (M11) |
+| AC-CI-10.3 | **D3**, pipeline 3046234859, job 17871762619: `error: deployment "bitecheck" exceeded its progress deadline` → diagnostics (`CreateContainerConfigError`, `couldn't find key OFF_STAGING_TOKEN in Secret bitecheck-stage/bitecheck-off-auth`) → `Automatic rollback: kubectl rollout undo` → `deployment.apps/bitecheck rolled back` → job failed (exit 1). Request loop during the release: 1,287 of 1,288 requests 200, all from the old version (one timeout, DR-070) | Passed |
 | AC-CI-10.4 | `smoke:staging` (job 17843417576): `Waiting for https://bitecheck-stage.sulemanb.com to serve 78dadd1787706b51812367b4d1d8eb50927a4ae8`, `PASS /version`, allergens 14, page, TLS; `deploy:production` was a manual job that needed `smoke:staging` (not startable before). `smoke:production` (job 17843417579) passed the same way | Passed |
-| AC-CI-10.5 | GitLab **Re-deploy** of an older deployment: demo D3 | Pending (M11) |
+| AC-CI-10.5 | GitLab **Re-deploy** of an older deployment: not performed; skipped by the owner to save time and compute minutes (DR-071). Path 3 is documented in the README | Not done (DR-071) |
 | AC-T-01.1 *(manual)* | 2026-11-07, `bootstrap_state.sh` → `gcloud storage buckets describe gs://bitecheck-iu-tfstate`: `location: EUROPE-WEST3`, `versioning_enabled: true`, `public_access_prevention: enforced`, `uniform_bucket_level_access: true`, lifecycle rule `isLive: false, numNewerVersions: 10` | Passed |
 | AC-T-01.2 *(manual)* | Second run of the script: `gs://bitecheck-iu-tfstate already exists, nothing to change`, settings unchanged | Passed |
 | AC-T-08.1 *(manual)* | `foundation` (T1): `terraform apply tfplan` → `Apply complete! Resources: 19 added, 0 changed, 0 destroyed.` in 112 s (the 8 APIs took 74 s). First plan attempt failed on the fresh project (DR-049). `platform` (T2, 2026-11-08): plan `6 to add, 0 to change, 0 to destroy` → `Apply complete! Resources: 6 added, 0 changed, 0 destroyed.` in 307 s (cluster 4 min 39 s, IPs 12 s, node service account 16 s, IAM 5–9 s) | Passed |
@@ -124,19 +148,22 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 | AC-T-08.6 *(manual)* | `gcloud iam service-accounts keys list --managed-by=user` → 0 keys for `bitecheck-ci-publisher` and `bitecheck-ci-deployer` (2026-11-07) and for `bitecheck-gke-nodes` (2026-11-08, `Listed 0 items.`) | Passed |
 | AC-T-09.1 | `lint:terraform` passed in MR !8 pipelines 3040240061, 3040282470, 3040287677, 3040295129 and on `main` in pipeline 3040306665 (job 17833483112) and 3040325352 | Passed |
 | AC-T-09.2 | Pipeline 3040242794, job `lint:terraform` 17833127130 failed: `GCP-0001 (HIGH): Bucket allows public access.` (bucket with an `allUsers` reader binding). Pipeline 3040242799, job 17833127181 failed: `terraform fmt -check` diff for `versions.tf`, exit code 3. All other jobs passed in both; not merged, branches deleted | Passed |
+| AC-T-08.3 *(manual)* | Drift detection and correction: not performed (DR-071) | Not done (DR-071) |
+| AC-T-08.4 *(manual)* | Destroy and recreate of `platform`: not performed before submission (DR-071); `terraform destroy` follows after the assessment | Not done (DR-071) |
+| AC-K-10.2 *(manual)* | Real cost per day after 7 days of running (from 2026-11-15) | Pending (owner, billing report) |
 
 ## Table 3 — DORA-style metrics
 
-Calculated by hand from Table 1 for the period M10–M11 (no deployments yet).
+Calculated by hand from Table 1 for 2026-11-08 to 2026-11-09, the period with pipeline deployments (M10–M11).
 
 | Metric | Definition used | Value |
 |---|---|---|
-| Deployment frequency | production deployments per week | — |
-| Lead time for changes | first commit of MR → successful `smoke:production` (median) | — |
-| Change failure rate | production deployments that needed rollback or hotfix ÷ all production deployments | — |
-| Time to restore | failure detected → service healthy again | — |
+| Deployment frequency | production deployments through the pipeline | 3 in 2 days (`78dadd1`, `3ec90c8` = 1.1.0, `ed34647` = 1.2.0); staging: 8 |
+| Lead time for changes | branch push → successful `smoke:production` (median) | about 16 min (78dadd1: 15:43 → 15:59; 1.1.0: 16:20 → 16:54, incl. the infrastructure retry; 1.2.0: 17:51 → 18:06) |
+| Change failure rate | production deployments that needed rollback or hotfix ÷ all production deployments | 0 / 3. In staging 1 of 8 deployments failed (D3, on purpose) and was undone automatically |
+| Time to restore | failure detected → service healthy again | D3: no restore needed, the old pods kept serving. The failed rollout was undone 4 min after the deployment started (17:20:18 → 17:24:21), mostly the 150 s progress deadline |
 
-These numbers come from a small solo project over a short period. They are illustrative, not statistically meaningful.
+These numbers come from a small solo project over two days. They are illustrative, not statistically meaningful.
 
 ## Table 4 — Screenshot checklist
 
@@ -146,12 +173,16 @@ Stored outside the repository by the project owner; file names only.
 |---|---|---|
 | Direct push to `main` rejected (AC-CI-01.1) | `ac-ci-01-1-push-rejected.png` | Open |
 | Pipeline graph — MR | `pipeline-graph-mr.png` | Open (possible now: pipeline 3040122460) |
-| Pipeline graph — main | `pipeline-graph-main.png` | Open (after M10) |
+| Pipeline graph — main | `pipeline-graph-main.png` | Open (e.g. pipeline 3046368810) |
 | MR with test + coverage widget (MR !1) | `ac-ci-04-1-mr-tests-coverage.png` | Open |
-| Blocked MR (D2) | `d2-blocked-mr.png` | Open |
+| Blocked MR (D2) | `d2-blocked-mr.png` | Taken (owner, 2026-11-09) |
 | Environments page with history | `environments-history.png` | Open |
 | Artifact Registry tags | `artifact-registry-tags.png` | Open |
 | WIF provider configuration | `wif-provider.png` | Open |
 | Empty service-account key list | `sa-keys-empty.png` | Open |
 | D3 rollback log | `d3-rollback-log.png` | Open |
 | Footer with commit SHA on staging and production | `footer-staging.png`, `footer-production.png` | Open |
+| D3 MR page "Failed to deploy to staging" / "Skipped deployment to production" | `d3-mr-failed-deploy.png` | Taken (owner, 2026-11-09) |
+| Load balancers with healthy backends | `load-balancing.png` | Taken (owner, 2026-11-08) |
+| Release v1.2.0 tag pipeline | `release-v1-2-0-pipeline.png` | Taken (owner, 2026-11-09) |
+| Phone result card (AC-K-08.4) | `phone-result-card.png` | Open |

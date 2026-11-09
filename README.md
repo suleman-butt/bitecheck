@@ -1,5 +1,9 @@
 # BiteCheck — Check before you bite
 
+[![pipeline status](https://gitlab.com/sulemanb/devops-cloud/bitecheck/badges/main/pipeline.svg)](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines?ref=main)
+[![coverage report](https://gitlab.com/sulemanb/devops-cloud/bitecheck/badges/main/coverage.svg)](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines?ref=main)
+[![latest release](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/badges/release.svg)](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/releases)
+
 BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
 
 ![BiteCheck result card](docs/screenshot-result.png)
@@ -209,6 +213,15 @@ All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publ
 3. *Manual, GitLab level:* *Operate → Environments →* environment *→* an older deployment *→ Re-deploy*. It re-runs that deploy job with its own image digest.
 
 A failed smoke test does not roll back automatically (it can be a load balancer or DNS problem); the manual rollback is then available.
+
+**Demonstrated** (details in [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md)):
+
+| Demo | What happened |
+|---|---|
+| Broken change (MR !19) | A wrong allergen rule failed 4 tests; GitLab blocked the merge, no image was built |
+| Feature + release 1.1.0 (MR !20) | Vegan / vegetarian badge: merge → staging automatically → production by click; 651 requests during the staging rollout, all answered with 200 |
+| Failed release (MR !22) | Passed CI, but the staging pods could not start; the pipeline undid the rollout automatically, the old pods kept serving, production was skipped |
+| Release 1.2.0 (MR !24) | Light blue design; after production the pipeline created tag `v1.2.0`, the GitLab Release and the version tag of the image by itself |
 
 **Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
 
