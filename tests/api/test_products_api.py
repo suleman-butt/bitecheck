@@ -28,6 +28,7 @@ def test_ac_05_1_found_product_returns_normalised_fields(client: TestClient, off
         ),
         "allergens": ["soybeans", "milk", "nuts"],
         "traces": [],
+        "diet": {"vegan": "unknown", "vegetarian": "unknown"},
         "data_quality": "complete",
         "assessment": None,
         "source": {

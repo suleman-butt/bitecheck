@@ -652,3 +652,15 @@ Status is `Accepted` unless marked otherwise.
   - **Manual rollback** (`rollback:<env>`, path 2): `needs: []` and `allow_failure: true`, so it can be started even when the deployment failed and does not block the pipeline; environment `action: access`, so a rollback is not listed as a new deployment of this commit. It runs `rollout undo`, `rollout status` and the smoke test without a SHA. Path 3 is GitLab's **Re-deploy** of an older `deploy:*` job, which reuses its own `build.env` (kept 90 days).
   - **No automatic rollback after a failed smoke test:** a smoke failure can come from the load balancer, DNS or certificates, which an undo would not fix and might make worse; the pods were ready, otherwise the rollout would have failed. The manual rollback job stays available.
 - **Consequences:** The deployer only needs `roles/container.developer` (DR-050); it cannot create namespaces, so they stay with the owner (`infra/cluster/bootstrap_namespaces.sh`). Its rights were not tested before the first `main` pipeline: the owner's account may not impersonate the service account, and granting that only for a test was not wanted.
+
+## DR-067 — Vegan / vegetarian badge from `ingredients_analysis_tags`
+
+- **Date:** 2026-11-09 · **Milestone:** M11 (demo D1) · **Status:** Accepted
+- **Context:** SPEC-02 demo D1 asks for a "Vegan / Vegetarian" badge from Open Food Facts `ingredients_analysis_tags`, without further rules. Open Food Facts computes these tags from the ingredient list: `en:vegan` / `en:non-vegan` / `en:maybe-vegan` / `en:vegan-status-unknown` and the same for `vegetarian` (checked on 2026-11-09: Nutella → both `…-status-unknown`; a Twix ice cream → `en:non-vegan`, `en:vegetarian-status-unknown`).
+- **Decision:**
+  - New response field `diet: {vegan, vegetarian}`, each `yes`, `no`, `maybe` or `unknown`; `ingredients_analysis_tags` is added to the requested fields. The values are taken as they are; no own analysis of the ingredient text.
+  - If contradictory tags appear, the most cautious wins: `no` before `maybe` before `yes`. Tags are compared case-insensitively; anything else (missing field, `…-status-unknown`, non-string values) is `unknown`.
+  - The page shows small badges under the Nutri-Score: "🌱 Vegan" (vegetarian is then implied and not repeated), otherwise one badge each for vegan and vegetarian ("Vegetarian", "Not vegan", "Maybe vegetarian", …); unknown statuses are not shown, and if both are unknown a neutral "Vegan/vegetarian: unknown" badge appears. Colours reuse the verdict palette (green yes, yellow maybe, grey no/unknown), so contrast ratios stay as checked in SPEC-01. A tooltip names the source.
+  - The badge is information only and does not change the allergen verdict (SPEC-01 §7: BiteCheck never calls a product "safe").
+  - `VERSION` 1.1.0 (new, backwards-compatible field: minor release); the CHANGELOG section `[1.1.0]` also contains all pipeline and infrastructure work since 1.0.0.
+- **Consequences:** Many products have both statuses `unknown` in Open Food Facts, so the neutral badge will be common. Clients that ignore unknown fields are unaffected by the new field.

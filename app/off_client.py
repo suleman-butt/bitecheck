@@ -19,7 +19,7 @@ logger = logging.getLogger("bitecheck.off_client")
 
 FIELDS = (
     "code,product_name,brands,quantity,image_front_small_url,nutriscore_grade,"
-    "ingredients_text,allergens_tags,traces_tags"
+    "ingredients_text,allergens_tags,traces_tags,ingredients_analysis_tags"
 )
 UPSTREAM = "openfoodfacts"
 

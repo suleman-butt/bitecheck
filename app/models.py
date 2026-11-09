@@ -24,6 +24,14 @@ class VersionResponse(BaseModel):
 DataQuality = Literal["complete", "incomplete"]
 AllergenStatus = Literal["contains", "may_contain", "not_listed"]
 Verdict = Literal["contains", "may_contain", "not_listed", "unknown"]
+DietStatus = Literal["yes", "no", "maybe", "unknown"]
+
+
+class Diet(BaseModel):
+    """Vegan / vegetarian status from Open Food Facts' ingredient analysis (DR-067)."""
+
+    vegan: DietStatus
+    vegetarian: DietStatus
 
 
 class Product(BaseModel):
@@ -38,6 +46,7 @@ class Product(BaseModel):
     ingredients_text: str | None
     allergens: list[str]
     traces: list[str]
+    diet: Diet
     data_quality: DataQuality
 
 

@@ -7,7 +7,7 @@ Data © Open Food Facts contributors, licensed under the [Open Database License 
 
 | File | Origin |
 |---|---|
-| `found_contains.json` | Real staging response for `3017624010701`, trimmed. Edited: `brands` (staging had `"Ferrero, test"`), `allergens_tags`/`traces_tags` (staging had been edited by testers; set to the spec's milk/nuts/soybeans) and image host `.net` → `.org` (production host). |
+| `found_contains.json` | Real staging response for `3017624010701`, trimmed. Edited: `brands` (staging had `"Ferrero, test"`), `allergens_tags`/`traces_tags` (staging had been edited by testers; set to the spec's milk/nuts/soybeans) and image host `.net` → `.org` (production host). `ingredients_analysis_tags` added from the production response of 2026-11-09 (both statuses unknown). |
 | `found_traces.json` | Synthetic. |
 | `found_incomplete.json` | Real staging response for `4006381333931` (name only, Nutri-Score `unknown`); image host `.net` → `.org`. |
 | `found_unknown_tags.json` | Synthetic. |

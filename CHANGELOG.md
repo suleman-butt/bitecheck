@@ -5,7 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-09
+
+Continuous deployment to Google Kubernetes Engine (SPEC-02 M7–M10, SPEC-03, SPEC-04) and a vegan / vegetarian badge.
+
 ### Added
+- Vegan / vegetarian badge on the result card, from the Open Food Facts ingredient analysis (`ingredients_analysis_tags`); new response field `diet` with `vegan` and `vegetarian`, each `yes`, `no`, `maybe` or `unknown`. A negative tag wins over a doubtful or positive one.
 - GitLab CI pipeline with quality and security gates (CI-04, CI-05): `verify` stage with ruff lint and format check, hadolint, shellcheck, VERSION/CHANGELOG check, pytest with JUnit and Cobertura reports and the 85 % coverage threshold, pip-audit on runtime dependencies and gitleaks secret scan; merge-request, `main` and branch pipelines without duplicates (SPEC-02 M7).
 - `VERSION` file (single source of the application version) and `ci/check_version.sh`.
 - Container image check in merge requests (`image:verify`, Docker-in-Docker): build with version, commit and build time, 200 MB size limit, smoke test of the running read-only container (`ci/container_smoke_test.sh`) and Trivy vulnerability scan that fails on fixable HIGH/CRITICAL findings, with the full report as artifact (`ci/build_and_test_image.sh`, empty `.trivyignore`).
@@ -46,5 +51,6 @@ First release, implementing SPEC-01 v2.1 (milestones M1–M6).
 - Camera scanning on a phone over HTTPS (AC-14.3) is not yet verified; it needs the HTTPS deployment of SPEC-03.
 - The cache is per pod; a shared cache is future work (DR-013, DR-017).
 
-[Unreleased]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.0.0...main
+[Unreleased]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.1.0...main
+[1.1.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.0.0...v1.1.0
 [1.0.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/tags/v1.0.0

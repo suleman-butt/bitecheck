@@ -19,6 +19,12 @@
     not_listed: "Not listed",
   };
 
+  // Badges for the Open Food Facts ingredient analysis (vegan / vegetarian).
+  const DIET_TEXT = {
+    vegan: { yes: "🌱 Vegan", no: "Not vegan", maybe: "Maybe vegan" },
+    vegetarian: { yes: "🥕 Vegetarian", no: "Not vegetarian", maybe: "Maybe vegetarian" },
+  };
+
   const MESSAGES = {
     INVALID_BARCODE: "This doesn't look like a valid barcode. Please check the digits.",
     PRODUCT_NOT_FOUND: "Product not found in Open Food Facts.",
@@ -158,6 +164,28 @@
     return labels[id] || id;
   }
 
+  // A vegan product is also vegetarian, so "Vegan" alone is enough then.
+  function renderDiet(diet) {
+    const container = $("diet");
+    container.textContent = "";
+    const status = diet || { vegan: "unknown", vegetarian: "unknown" };
+    const shown = status.vegan === "yes" ? ["vegan"] : ["vegan", "vegetarian"];
+    for (const kind of shown) {
+      const text = DIET_TEXT[kind][status[kind]];
+      if (!text) continue; // unknown
+      const badge = document.createElement("span");
+      badge.className = `diet-badge diet-${status[kind]}`;
+      badge.textContent = text;
+      container.appendChild(badge);
+    }
+    if (!container.childElementCount) {
+      const badge = document.createElement("span");
+      badge.className = "diet-badge diet-unknown";
+      badge.textContent = "Vegan/vegetarian: unknown";
+      container.appendChild(badge);
+    }
+  }
+
   function renderProduct(product) {
     // Verdict banner, or a hint when no allergens are selected.
     const verdict = $("verdict");
@@ -198,6 +226,8 @@
     } else {
       nutriscore.textContent = "Nutri-Score not available";
     }
+
+    renderDiet(product.diet);
 
     const list = $("allergen-results");
     list.textContent = "";

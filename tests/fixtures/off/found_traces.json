@@ -4,6 +4,7 @@
     "allergens_tags": [],
     "brands": "Example Bakery, Example Group",
     "code": "96385074",
+    "ingredients_analysis_tags": ["en:palm-oil-free", "en:vegan", "en:vegetarian"],
     "image_front_small_url": "https://images.openfoodfacts.org/images/products/963/850/74/front_en.3.200.jpg",
     "ingredients_text": "Oat flakes, raisins, sunflower oil.",
     "nutriscore_grade": "b",

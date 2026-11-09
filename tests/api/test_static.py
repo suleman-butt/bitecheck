@@ -111,6 +111,7 @@ def test_fr_13_page_has_required_sections(page: _PageParser) -> None:
         "result",
         "verdict",
         "nutriscore",
+        "diet",
         "allergen-results",
         "ingredients",
         "source-link",
