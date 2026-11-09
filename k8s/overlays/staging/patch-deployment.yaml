@@ -16,9 +16,3 @@ spec:
             # Created by hand, never committed (infra/cluster/bootstrap_namespaces.sh).
             - secretRef:
                 name: bitecheck-off-auth
-          env:
-            - name: OFF_STAGING_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: bitecheck-off-auth
-                  key: OFF_STAGING_TOKEN
