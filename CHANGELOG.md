@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed
+- Documentation-only changes run only `check:version` and `security:secrets`; tests, image build and deployments run only when code, manifests, infrastructure, dependencies, `VERSION` or the pipeline change.
+
 ## [1.2.0] - 2026-11-09
 
 Light blue design and automatic releases.

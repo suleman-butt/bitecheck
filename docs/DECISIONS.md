@@ -713,3 +713,71 @@ Status is `Accepted` unless marked otherwise.
   - **Version visible everywhere** — the owner would like the version in the name of every pipeline and as the visible image tag in Artifact Registry. `main` pipelines cannot read `VERSION` before they start, and the console shows one tag per image in its list; the version is visible in tag pipelines ("Release v1.2.0"), in GitLab Releases and on the image's detail page. A version tag at publish time (e.g. `1.2.0-<sha>`) or a pipeline name from a CI variable kept in sync with `VERSION` are future work.
 - **Consequences:** The evidence lists these criteria as "Not done" with this record as the reason; the report discusses them as limitations.
 
+## DR-072 — Managed Kubernetes: GKE Autopilot
+
+- **Date:** 2026-11-09 (recorded at the M11 review; decided before K1) · **Milestone:** K1 / T2 · **Status:** Accepted
+- **Context:** SPEC-03 §3 sets the platform; the record of the comparison was missing. The report also needs the reasoning behind Kubernetes itself.
+- **Orchestrator:**
+  | | Kubernetes | Docker Swarm | Apache Mesos (+ Marathon) |
+  |---|---|---|---|
+  | Managed offer on Google Cloud | GKE (Standard, Autopilot) | None | None |
+  | Rolling updates, probes, self-healing | Built in, fine-grained (`maxSurge`, readiness gates, progress deadline) | Basic rolling updates and health checks | Via frameworks |
+  | Ecosystem, job market, course fit | Largest; the de-facto standard | Small, little development | Niche, little active development |
+- **Kubernetes flavour:**
+  | | GKE Autopilot | GKE Standard | Self-managed (k3s / kubeadm on a VM) |
+  |---|---|---|---|
+  | Who runs nodes, upgrades, node security | Google | Owner (node pools) | Owner (everything incl. control plane) |
+  | Cost model | Per pod resource request; management fee of one cluster covered by GKE's free tier | Whole nodes 24/7 plus the same fee | Only the VM, but all operations work |
+  | Security defaults | Hardened: no privileged pods, shielded nodes, Workload Identity ready | Configurable | Own responsibility |
+  | Fit for a solo project with two small environments | Best: no idle nodes to pay or patch | Pays for unused node capacity | Most effort, least representative of practice |
+- **Decision:** Kubernetes on **GKE Autopilot**, regional `europe-west3`, release channel Regular (DR-059 to DR-061 for its settings).
+- **Consequences:** Autopilot limits were met in practice and handled: the 25 s grace period for Spot Pods and slower starts at 250m CPU (DR-062), resource requests are mandatory. The manifests are standard Kubernetes except the GKE objects `BackendConfig`, `FrontendConfig` and `ManagedCertificate`, so a move to another provider would mainly replace the ingress layer.
+
+## DR-073 — Continuous deployment to staging, continuous delivery to production
+
+- **Date:** 2026-11-09 (recorded at the M11 review; implemented in M10) · **Milestone:** M10 · **Status:** Accepted
+- **Context:** SPEC-02 §9: every change that passes the gates goes to staging automatically; production needs a person.
+- **Options:** fully automatic production (continuous deployment end to end); **automatic staging + manual production gate**; manual deployments everywhere.
+- **Decision:** Continuous **deployment** to staging (every merge to `main`) and continuous **delivery** to production (`deploy:production` is a manual job that can only start after `smoke:staging` and deploys the same digest, DR-056, DR-066). Reasons: the automated checks after a deployment are a smoke test, not end-to-end or user-journey tests; there is no canary or metric-based automatic rollback; one maintainer decides when a release is visible (demos, assessment). GitLab Free has no protected environments with required approvals, so the manual job plus the protected `main` branch is the gate.
+- **What fully automatic production would need:** broader automated tests against staging (end-to-end, contract tests with Open Food Facts), progressive delivery (canary through the Gateway API) with automatic rollback on error rate or latency, monitoring and alerting, and feature flags for unfinished work.
+- **Consequences:** Lead time to production includes a human click (Table 3). Since DR-068 that click is also the release decision: the tag and GitLab Release follow automatically.
+
+## DR-074 — Deployment mechanism: kubectl + Kustomize, pushed by the pipeline
+
+- **Date:** 2026-11-09 (recorded at the M11 review; implemented in M10) · **Milestone:** M10 · **Status:** Accepted
+- **Context:** SPEC-02 asks to compare the push model with Helm and with a GitOps pull model.
+- **Options:**
+  | | `kubectl apply -k` from CI (push) | Helm from CI (push) | GitOps pull (Argo CD / Flux) |
+  |---|---|---|---|
+  | Extra components | None | Helm chart and release state | A controller in the cluster (billed per pod on Autopilot) |
+  | Cluster credentials in CI | Yes, short-lived via WIF (DR-047) | Yes | No; the cluster pulls from Git |
+  | Drift correction | Only at the next deployment | Only at the next deployment | Continuous reconciliation |
+  | Result visible in the pipeline | Directly (rollout status, smoke test, automatic undo) | Directly (`--atomic`) | Indirectly; needs status feedback to CI |
+  | Effort for two overlays | Low (DR-036) | Chart templating not needed | Repository layout, image update automation |
+- **Decision:** Push model: `ci/deploy.sh` sets the digest with `kustomize edit set image` in a temporary copy and runs `kubectl apply -k`, then `rollout status` with automatic undo (DR-066).
+- **Consequences:** Simple and fully visible in GitLab; the price is that CI holds (short-lived) cluster access and that manual changes in the cluster are only overwritten by the next deployment. Argo CD is the documented future work (SPEC-02 Appendix B).
+
+## DR-075 — Secrets handling: one Kubernetes Secret, created by the owner
+
+- **Date:** 2026-11-09 (recorded at the M11 review; implemented in K2) · **Milestone:** K2 · **Status:** Accepted
+- **Context:** The only runtime secret is `OFF_BASIC_AUTH` for the Open Food Facts staging server (publicly documented `off:off`). SPEC-03 §6.4 asks to handle it as a real secret anyway.
+- **Options:** Kubernetes Secret created by hand; Google Secret Manager with the External Secrets Operator or GKE's Secret Manager add-on; encrypted secrets in Git (Sealed Secrets, SOPS); a GitLab CI variable passed by the deploy job.
+- **Decision:** A Kubernetes Secret `bitecheck-off-auth` in `bitecheck-stage`, created by the owner with `infra/cluster/bootstrap_namespaces.sh`: hidden prompt, value through stdin, `create`/`replace` instead of `apply` (no copy in an annotation). The overlay only references it (`secretRef`). Nothing in Git, in Terraform state (DR-054) or in CI variables; the CI deployer never handles the value.
+- **Consequences:** After a cluster is recreated, the script must be run again (part of the documented setup order). The value is not versioned or rotated automatically. Kubernetes stores Secrets base64-encoded; GKE encrypts etcd at rest by default, application-layer encryption with a customer key is not used. Secret Manager with the GKE add-on is the next step when real secrets appear.
+
+## DR-076 — One cluster with two namespaces instead of two clusters
+
+- **Date:** 2026-11-09 (recorded at the M11 review; decided in K1) · **Milestone:** K1 · **Status:** Accepted
+- **Context:** Staging and production need separation; SPEC-03 uses one cluster with the namespaces `bitecheck-stage` and `bitecheck-prod` (DR-057).
+- **Options:** one cluster, two namespaces; two clusters in one project; two clusters in two projects.
+- **Decision:** One cluster, two namespaces. Separation inside the cluster: own namespace, ConfigMap, Secret (staging only), Ingress, static IP and certificate per environment; Pod Security Admission `restricted` in both; staging on Spot Pods.
+- **Consequences:** Cost: GKE's free tier covers the management fee of one cluster per billing account; a second cluster would add the fee of about 0.10 USD per hour (roughly 70 EUR per month), more than the whole budget (DR-051). Limits of the isolation: one control plane and one upgrade schedule for both environments, one node service account, and the CI deployer's `roles/container.developer` applies to the whole cluster, so a pipeline could deploy to either namespace. Production-grade setups separate the environments into their own clusters, usually in their own projects, and restrict the deployer with namespace RBAC (future work).
+
+## DR-077 — Documentation-only changes skip tests, build and deployment
+
+- **Date:** 2026-11-09 · **Milestone:** after M11 · **Status:** Accepted
+- **Context:** Every merge to `main` built a new image and deployed it to staging, also for a README change: about 11 compute minutes per documentation MR (MR pipeline + `main` pipeline), with about 60 of 400 minutes left in the month. The owner will mainly edit the README from now on. Pushing directly to `main` is not an option: the branch is protected (AC-CI-01.1).
+- **Options:** keep the full pipeline; skip all pipelines for documentation (`workflow` rule) — then GitLab's "Pipelines must succeed" check has no pipeline to wait for; **run a minimal pipeline for documentation-only changes**.
+- **Decision:** A list of code paths (`.code_paths` in `.gitlab-ci.yml`): `app/`, `tests/`, `ci/`, `k8s/`, Terraform and shell files in `infra/`, `Dockerfile`, `.dockerignore`, `.trivyignore`, `.gitlab-ci.yml`, both requirements files, `pyproject.toml`, `VERSION`. All quality-gate, image, deploy, smoke and rollback jobs run only if a push or merge request changes one of them (`rules: changes`). `check:version` (it reads `CHANGELOG.md`) and `security:secrets` (a token pasted into a README must still be found) always run. Everything not in the list is treated as documentation.
+- **Consequences:** A documentation MR costs well under one compute minute and deploys nothing; staging and production keep running the last released image. A new top-level code file must be added to the list, or changes to it alone would skip the tests. GitLab compares with the target branch in merge requests and with the previous push on `main`; a pipeline started by hand ("Run pipeline") always counts as a code change.
+

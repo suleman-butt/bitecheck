@@ -520,4 +520,6 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 ### Open points
 - Owner: screenshots (pipeline graph `main`, environments page, phone result card with the blue design), AC-K-10.2 real costs from 2026-11-15, teardown after the assessment (`terraform destroy` in `platform`, DNS records, email routing, GitLab token).
 - Not done by decision (DR-071): AC-CI-10.5, AC-T-08.3, AC-T-08.4.
+- Decision record "Platform cost" (SPEC-03 §14.3 item 13): estimate versus the real numbers of AC-K-10.2, written with the billing report after 2026-11-15.
+- Documentation review (2026-11-09): five mandatory decision records that had been decided and implemented but not written down were added as DR-072 (managed Kubernetes), DR-073 (continuous delivery vs deployment), DR-074 (deployment mechanism), DR-075 (Secrets handling) and DR-076 (one cluster, two namespaces); README CI/CD section completed with the access model and the variable list.
 

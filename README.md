@@ -203,7 +203,7 @@ flowchart LR
 | `production` | `release:publish` | main, after `smoke:production`, only if `VERSION` changed | `ci/publish_release.sh`: creates the tag `v<VERSION>` and a GitLab Release with the CHANGELOG section as notes |
 | `release` | `release:retag` | tags `v*` | `ci/retag_release.sh`: adds the git tag (e.g. `v1.1.0`) as image tag to the image built for that commit — no rebuild |
 
-All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
+All jobs of `lint-test-security` run in parallel. **Documentation-only changes** (README, `docs/`, CHANGELOG, …) run only `check:version` and `security:secrets` (under a minute): no tests, no image, no deployment. Any change to code, tests, scripts, manifests, Terraform, the Dockerfile, dependencies, `VERSION` or the pipeline runs the full pipeline. `image:verify` and `image:publish` start only after all of them except `lint:terraform` have passed. Pipelines run for merge requests, for `main`, and for branches without a merge request (no duplicate pipeline while a merge request is open). Each commit on `main` is built once; deployments use its digest, never a tag. Only protected branches and tags get the Google Cloud variables and a token that Google accepts; merge-request pipelines have no cloud access. `VERSION` is the single source of the application version.
 
 **How a change reaches production:** merge request (pipeline green, threads resolved) → merge → `main` pipeline builds and publishes the image → `deploy:staging` and `smoke:staging` run automatically → the maintainer checks staging and clicks **`deploy:production`** (the pipeline shows *blocked* until then) → `smoke:production`. If the change bumped `VERSION`, `release:publish` then creates the tag `v<VERSION>` and the GitLab Release automatically, and the tag pipeline adds the version tag to the image. Clicking `deploy:production` is the release decision; there is no separate tagging step.
 
@@ -211,6 +211,10 @@ All jobs of `lint-test-security` run in parallel. `image:verify` and `image:publ
 1. *Automatic:* a rollout that does not become ready within 180 s is undone by `deploy.sh`; the old pods keep serving and the job fails.
 2. *Manual, Kubernetes level:* start `rollback:staging` / `rollback:production` in a `main` pipeline (`kubectl rollout undo` to the previous revision).
 3. *Manual, GitLab level:* *Operate → Environments →* environment *→* an older deployment *→ Re-deploy*. It re-runs that deploy job with its own image digest.
+
+**Google Cloud access:** jobs authenticate without keys. Each job that needs Google Cloud receives a short-lived GitLab ID token, which Workload Identity Federation exchanges for a token of one of two service accounts: `bitecheck-ci-publisher` (push images) or `bitecheck-ci-deployer` (deploy to GKE). Google accepts only tokens from protected refs of this project, so merge-request pipelines have no cloud access. No service-account key exists. Details: [infra/terraform/README.md](infra/terraform/README.md).
+
+**CI/CD variables** (*Settings → CI/CD → Variables*, all **Protected**, none secret): `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_SA_PUBLISHER`, `GCP_SA_DEPLOYER` (from `terraform output` in `foundation`), `GKE_CLUSTER_NAME`, `GKE_LOCATION` (from `platform`), `STAGING_URL`, `PRODUCTION_URL`. The image path is derived from them; the only runtime secret is a Kubernetes Secret (DR-075).
 
 A failed smoke test does not roll back automatically (it can be a load balancer or DNS problem); the manual rollback is then available.
 
@@ -247,7 +251,7 @@ Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE
 
 ## Kubernetes deployment
 
-BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Deployments by the pipeline follow (SPEC-02 M10); until then images were deployed by hand.
+BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Every merge to `main` is deployed to staging by the pipeline; production follows after a click (see CI/CD). The first images were deployed by hand before the deployment jobs existed.
 
 ```mermaid
 flowchart LR
