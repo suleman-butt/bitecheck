@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-09
+
+Light blue design and automatic releases.
+
+### Changed
+- The page uses a light blue background with dark blue buttons, headings and links instead of green; contrast stays at WCAG AA (text 14.5:1, white on blue 8.4:1). The allergen verdict colours are unchanged.
+- Tag pipelines are named "Release v<VERSION>" in the pipeline list.
+
 ### Added
 - Automatic releases: `release:publish` creates the tag `v<VERSION>` and a GitLab Release with the CHANGELOG notes after the production smoke test, whenever a merge changed `VERSION` (`ci/publish_release.sh`).
 
@@ -54,6 +62,7 @@ First release, implementing SPEC-01 v2.1 (milestones M1–M6).
 - Camera scanning on a phone over HTTPS (AC-14.3) is not yet verified; it needs the HTTPS deployment of SPEC-03.
 - The cache is per pod; a shared cache is future work (DR-013, DR-017).
 
-[Unreleased]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.1.0...main
+[Unreleased]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.2.0...main
+[1.2.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.1.0...v1.2.0
 [1.1.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/compare/v1.0.0...v1.1.0
 [1.0.0]: https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/tags/v1.0.0

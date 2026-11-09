@@ -676,4 +676,5 @@ Status is `Accepted` unless marked otherwise.
   - If a release with that tag exists for the same commit, the job succeeds without changes (re-run); for a different commit it fails, because a published version is never moved.
   - The new tag starts a tag pipeline as before; `release:retag` checks it against `VERSION` and adds it to the existing image (DR-056).
   - Clicking `deploy:production` is the release decision; no separate step is left.
+  - Tag pipelines are named "Release v<VERSION>" (`workflow:name`), so releases stand out in the pipeline list; other pipelines keep GitLab's default (commit title). `main` pipelines cannot show the version, because GitLab evaluates names before any file of the commit is read.
 - **Consequences:** Every version that reaches production gets its tag, release notes and image tag automatically; versions that never pass the production smoke test get no tag. `v1.1.0` was created by hand, because 1.1.0 was already in production when the job was added (its `main` pipeline had no `release:publish`).
