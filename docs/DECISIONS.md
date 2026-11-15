@@ -781,3 +781,41 @@ Status is `Accepted` unless marked otherwise.
 - **Decision:** A list of code paths (`.code_paths` in `.gitlab-ci.yml`): `app/`, `tests/`, `ci/`, `k8s/`, Terraform and shell files in `infra/`, `Dockerfile`, `.dockerignore`, `.trivyignore`, `.gitlab-ci.yml`, both requirements files, `pyproject.toml`, `VERSION`. All quality-gate, image, deploy, smoke and rollback jobs run only if a push or merge request changes one of them (`rules: changes`). `check:version` (it reads `CHANGELOG.md`) and `security:secrets` (a token pasted into a README must still be found) always run. Everything not in the list is treated as documentation.
 - **Consequences:** A documentation MR costs well under one compute minute and deploys nothing; staging and production keep running the last released image. A new top-level code file must be added to the list, or changes to it alone would skip the tests. GitLab compares with the target branch in merge requests and with the previous push on `main`; a pipeline started by hand ("Run pipeline") always counts as a code change.
 
+## DR-078 — Page layout for phones: foldable, sorted allergen list, intro and project footer
+
+- **Date:** 2026-11-15 · **Milestone:** post-M11 (releases 1.3.0–1.3.2) · **Status:** Accepted
+- **Context:** Testing on a phone showed that the 14 allergen chips fill most of the screen, so the scanner and the result are below the fold after every visit. The chips followed the order of Regulation (EU) No 1169/2011, Annex II, which is hard to scan visually. The page did not say what it does or that it is a university project, and after 1.3.0 the footer repeated the disclaimer and the data source that the result card already shows.
+- **Options:** fold the allergen section with a native `<details>` element; **a Hide / Show button with `aria-expanded`**; fold automatically after the first selection. For the order: Annex II order (legal reference); **alphabetical order**.
+- **Decision:**
+  - A Hide / Show button next to "My allergens" (`aria-expanded`, `aria-controls`). Folded, the card shows one line, e.g. "Selected: Eggs, Peanuts". The state is stored in `localStorage` (`bitecheck.allergensCollapsed`) like the selection, so it never reaches the server (privacy unchanged). A button instead of `<details>`, so the summary can be shown in the folded state and the button text is explicit; no automatic folding, so the user keeps control.
+  - Chips and the "Your allergens" list on the result card sorted alphabetically in the browser (`localeCompare`); the API keeps the Annex II order.
+  - Header: "BiteCheck [ Check before you bite ]" in one line, with one sentence below that explains the use. Footer: one line "University project by …, IU International University" and one line with version and API docs. The disclaimer and the Open Food Facts attribution appear once, on the result card, where they belong to the shown data.
+- **Consequences:** On a phone, a returning user sees the scan button without scrolling. All interactive elements keep 44 px touch targets and visible focus; no inline styles or scripts (CSP unchanged). Owner check on staging and production on 2026-11-15, desktop and phone.
+
+## DR-079 — Faster barcode scanning with the browser's barcode detector
+
+- **Date:** 2026-11-15 · **Milestone:** post-M11 (release 1.3.0) · **Status:** Accepted
+- **Context:** On the owner's phone the scanner needed several seconds to focus and recognise a barcode. html5-qrcode 2.3.8 decodes by default with a JavaScript port of ZXing on a 250 × 150 px box at 10 frames per second, with the camera's default resolution.
+- **Options:** replace the library (e.g. a WebAssembly ZXing build: new vendored dependency, new review); **tune the vendored library**: use the browser's `BarcodeDetector` through html5-qrcode's `experimentalFeatures.useBarCodeDetectorIfSupported`, higher camera resolution, continuous autofocus, a larger scan box.
+- **Decision:** Tune the library, no new dependency: native `BarcodeDetector` where the browser offers it (Chrome on Android; other browsers fall back to the JavaScript decoder automatically); back camera at 1280 × 720 (`ideal`); `focusMode: continuous` via `applyVideoConstraints`, ignored where unsupported; scan box 85 % of the camera width with a flat aspect for 1-D barcodes; 15 frames per second; formats limited to EAN-13, EAN-8 and UPC-A as before. A short vibration confirms a recognised code, a hint explains the distance, and a guard prevents the same code being handled twice.
+- **Consequences:** The owner reported clearly faster scanning on the phone (qualitative; no timing measurement). Safari on iOS has no `BarcodeDetector`, so the gain there comes only from resolution, focus and scan box. `experimentalFeatures` is marked experimental by the library; a fallback exists by design. No change to the server or the API.
+
+## DR-080 — Browser caching: revalidate the page and its files on every load
+
+- **Date:** 2026-11-15 · **Milestone:** post-M11 (release 1.3.2) · **Status:** Accepted
+- **Context:** After 1.2.0 the page stayed green on the owner's desktop, and after 1.3.1 the Hide button did nothing there: the browser used the new `index.html` but a cached old `app.js` and `styles.css`. The server sent `ETag` and `Last-Modified` but no `Cache-Control`, so browsers applied heuristic caching and did not ask the server again.
+- **Options:**
+  | | `Cache-Control: no-cache` | Versioned URLs (`app.js?v=1.3.2`) | Content-hashed file names + long `max-age` |
+  |---|---|---|---|
+  | Old files after a deployment | Never: every load revalidates | Never, if every reference is updated | Never |
+  | Network cost | One conditional request per file; `304 Not Modified` without body when unchanged | Full caching | Full caching |
+  | Effort | One header in the existing middleware | Change the HTML per release or template it | A build step for the front end (none exists, DR-003) |
+- **Decision:** `Cache-Control: no-cache` for `/` and `/static/*`, set in `RequestContextMiddleware` next to the security headers. API responses are unchanged. Three new tests: header on the page and its files, `304` for an unchanged file with `If-None-Match`, no header on `/version`.
+- **Consequences:** New versions appear on the next page load in every browser. The page has three small files, so the extra conditional requests do not matter; for a larger front end, hashed file names with long caching would be the better trade-off.
+
+## DR-081 — Releases 1.3.0 and 1.3.1 stayed in staging; production went straight to 1.3.2
+
+- **Date:** 2026-11-15 · **Milestone:** post-M11 · **Status:** Accepted (finding)
+- **Context:** Three front-end MRs (!27, !28, !29) were merged within 30 minutes. Each `main` pipeline deployed its version to staging automatically (DR-073); the owner reviewed each one on staging and found the next improvement before promoting.
+- **Decision:** Only the last pipeline (1.3.2, `30b7b6c`) was promoted to production. The pipelines of 1.3.0 and 1.3.1 remain "blocked" at the manual production job; they should not be started later: `deploy:production` would roll production back to an older image (`resource_group` serialises deployments but does not stop an older one), unless GitLab's *Prevent outdated deployment jobs* setting (*Settings → CI/CD → General pipelines*) rejects the job. Whether that setting is active in this project was not checked.
+- **Consequences:** `release:publish` runs only after `smoke:production`, so GitLab Releases and tags exist only for versions that reached production: `v1.3.2`, not `v1.3.0` or `v1.3.1`. The CHANGELOG still lists all three, so the history of changes is complete; the v1.3.2 release notes contain only the 1.3.2 section. This is the intended behaviour of continuous delivery: staging gets every change, production gets the version the owner approves. Checking and documenting the *Prevent outdated deployment jobs* setting is a small follow-up.

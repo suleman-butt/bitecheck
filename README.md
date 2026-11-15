@@ -4,7 +4,7 @@
 [![coverage report](https://gitlab.com/sulemanb/devops-cloud/bitecheck/badges/main/coverage.svg)](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/pipelines?ref=main)
 [![latest release](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/badges/release.svg)](https://gitlab.com/sulemanb/devops-cloud/bitecheck/-/releases)
 
-BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
+BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. The allergen list is sorted alphabetically and can be folded after the selection, so the scanner fits on a phone screen without scrolling. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
 
 ![BiteCheck result card](docs/screenshot-result.png)
 
@@ -157,6 +157,7 @@ Allergy information is health data (GDPR Art. 9), so BiteCheck is built to keep 
 
 - Your allergen selection is stored **only in your browser** (`localStorage`, key `bitecheck.allergens`).
 - It is sent with each lookup and used only to compute the verdict. The server **never stores and never logs** it: logs contain the route template (e.g. `/api/v1/products/{barcode}`), never query strings. An automated test asserts this.
+- Whether the allergen section is folded is also stored only in the browser (`bitecheck.allergensCollapsed`).
 - No accounts, no cookies, no analytics, no trackers. The page loads nothing from other sites except product pictures from `images.openfoodfacts.org`.
 
 ## Disclaimer
@@ -226,6 +227,7 @@ A failed smoke test does not roll back automatically (it can be a load balancer 
 | Feature + release 1.1.0 (MR !20) | Vegan / vegetarian badge: merge → staging automatically → production by click; 651 requests during the staging rollout, all answered with 200 |
 | Failed release (MR !22) | Passed CI, but the staging pods could not start; the pipeline undid the rollout automatically, the old pods kept serving, production was skipped |
 | Release 1.2.0 (MR !24) | Light blue design; after production the pipeline created tag `v1.2.0`, the GitLab Release and the version tag of the image by itself |
+| Front-end releases 1.3.0–1.3.2 (MR !27–!29) | Foldable sorted allergen list, faster scanning, intro and project footer, browser-cache fix. Each merge went to staging automatically; only 1.3.2 was promoted to production and released (DR-081) |
 
 **Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
 
