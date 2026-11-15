@@ -5,6 +5,7 @@
 
 (function () {
   const STORAGE_KEY = "bitecheck.allergens";
+  const COLLAPSED_KEY = "bitecheck.allergensCollapsed";
 
   const VERDICTS = {
     contains: { icon: "⛔", text: (names) => `Contains: ${names.join(", ")}` },
@@ -66,7 +67,8 @@
       const body = await response.json();
       container.textContent = "";
       const known = new Set();
-      for (const item of body.items) {
+      const items = [...body.items].sort((a, b) => a.label.localeCompare(b.label, "en"));
+      for (const item of items) {
         labels[item.id] = item.label;
         known.add(item.id);
         const chip = document.createElement("button");
@@ -80,6 +82,7 @@
       }
       // Drop IDs that no longer exist (e.g. saved by an older version).
       selected = new Set([...selected].filter((id) => known.has(id)));
+      updateSummary();
     } catch (e) {
       $("allergens-loading").textContent = "Could not load the allergen list. Please reload the page.";
     }
@@ -91,7 +94,47 @@
     else selected.add(id);
     chip.setAttribute("aria-pressed", String(selected.has(id)));
     saveSelection();
+    updateSummary();
     if (currentBarcode) checkProduct(currentBarcode); // refresh the verdict (served from cache)
+  }
+
+  // --- fold / unfold the allergen section (state remembered on this device) -------
+
+  function selectedLabels() {
+    return [...selected].map(labelFor).sort((a, b) => a.localeCompare(b, "en"));
+  }
+
+  function updateSummary() {
+    const names = selectedLabels();
+    $("allergens-summary").textContent =
+      names.length > 0 ? `Selected: ${names.join(", ")}` : "No allergens selected.";
+  }
+
+  function setCollapsed(collapsed) {
+    $("allergens-body").hidden = collapsed;
+    $("allergens-summary").hidden = !collapsed;
+    const toggle = $("allergens-toggle");
+    toggle.textContent = collapsed ? "Show" : "Hide";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    try {
+      window.localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch (e) {
+      // storage unavailable: the state lasts until the page is reloaded
+    }
+  }
+
+  function initCollapse() {
+    let collapsed = false;
+    try {
+      collapsed = window.localStorage.getItem(COLLAPSED_KEY) === "1";
+    } catch (e) {
+      collapsed = false;
+    }
+    updateSummary();
+    setCollapsed(collapsed);
+    $("allergens-toggle").addEventListener("click", () =>
+      setCollapsed($("allergens-toggle").getAttribute("aria-expanded") === "true")
+    );
   }
 
   // --- product lookup --------------------------------------------------------------
@@ -231,7 +274,11 @@
 
     const list = $("allergen-results");
     list.textContent = "";
-    const results = assessment ? assessment.results : [];
+    const results = assessment
+      ? [...assessment.results].sort((a, b) =>
+          labelFor(a.allergen).localeCompare(labelFor(b.allergen), "en")
+        )
+      : [];
     for (const result of results) {
       const li = document.createElement("li");
       const name = document.createElement("span");
@@ -254,6 +301,7 @@
   // --- camera scanner (html5-qrcode) ---------------------------------------------
 
   let scanner = null;
+  let scanHandled = false; // the decoder can report the same code on several frames
 
   function disableCamera(message) {
     const button = $("scan-button");
@@ -272,25 +320,53 @@
     );
   }
 
+  // Scan area: a wide, flat box that suits 1-D barcodes (85 % of the camera width).
+  function scanBox(viewWidth, viewHeight) {
+    const width = Math.max(50, Math.floor(viewWidth * 0.85));
+    const height = Math.max(50, Math.floor(Math.min(viewHeight * 0.6, width * 0.5)));
+    return { width, height };
+  }
+
   async function startScan() {
     clearMessage();
+    scanHandled = false;
     $("scanner").hidden = false;
     $("scan-button").hidden = true;
+    $("scanner").scrollIntoView({ behavior: "smooth", block: "start" });
     const formats = window.Html5QrcodeSupportedFormats;
     scanner = new window.Html5Qrcode("reader", {
       formatsToSupport: [formats.EAN_13, formats.EAN_8, formats.UPC_A],
+      // The browser's own BarcodeDetector (Chrome on Android) is much faster than the
+      // JavaScript decoder; other browsers fall back to it automatically.
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       verbose: false,
     });
     try {
       await scanner.start(
         { facingMode: "environment" }, // back camera preferred
-        { fps: 10, qrbox: { width: 250, height: 150 } },
+        {
+          fps: 15,
+          qrbox: scanBox,
+          // Back camera in HD: thin barcode lines stay sharp enough to decode.
+          videoConstraints: {
+            facingMode: "environment",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        },
         onScanSuccess,
         () => {} // called for every frame without a barcode
       );
     } catch (e) {
       await stopScan();
       disableCamera(MESSAGES.CAMERA_UNAVAILABLE);
+      return;
+    }
+    try {
+      // Continuous autofocus where the camera supports it; ignored elsewhere.
+      await scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] });
+    } catch (e) {
+      // not supported by this camera or browser
     }
   }
 
@@ -309,6 +385,9 @@
   }
 
   async function onScanSuccess(decodedText) {
+    if (scanHandled) return;
+    scanHandled = true;
+    if (navigator.vibrate) navigator.vibrate(80); // short feedback on phones
     await stopScan();
     $("barcode-input").value = decodedText;
     checkProduct(decodedText);
@@ -330,6 +409,7 @@
   // --- wiring ----------------------------------------------------------------------
 
   document.addEventListener("DOMContentLoaded", () => {
+    initCollapse();
     loadAllergens();
     loadVersion();
 
