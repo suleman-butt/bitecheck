@@ -45,9 +45,17 @@ COMMON_SECURITY_HEADERS = {
 }
 
 
+# The page and its files must be revalidated (ETag / Last-Modified) on every load, so a
+# browser never keeps running an old app.js or styles.css after a deployment.
+PAGE_CACHE_CONTROL = "no-cache"
+
+
 def security_headers(path: str) -> dict[str, str]:
     csp = DOCS_CSP if path in DOCS_PATHS else STRICT_CSP
-    return {"Content-Security-Policy": csp, **COMMON_SECURITY_HEADERS}
+    headers = {"Content-Security-Policy": csp, **COMMON_SECURITY_HEADERS}
+    if path == "/" or path.startswith("/static/"):
+        headers["Cache-Control"] = PAGE_CACHE_CONTROL
+    return headers
 
 
 def _incoming_request_id(scope: Scope) -> str | None:

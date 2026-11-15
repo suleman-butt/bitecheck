@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-15
+
+### Fixed
+- Browsers kept running an old `app.js` and `styles.css` after a deployment (e.g. the Hide button did nothing on desktop, the allergens were not sorted, the design stayed green after 1.2.0). The page and its files are now sent with `Cache-Control: no-cache`, so the browser checks for a new version on every load; unchanged files are answered with `304 Not Modified`.
+
+### Changed
+- Tagline "[ Check before you bite ]" next to the title, and a one-line description below it.
+
 ## [1.3.1] - 2026-11-15
 
 ### Changed
