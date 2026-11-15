@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-15
+
+### Changed
+- Short description under the title: how BiteCheck works in two sentences.
+- Footer without repeated texts: the disclaimer and the Open Food Facts attribution stay on the result card; the footer keeps one line about the university project and one with version and API docs.
+
 ## [1.3.0] - 2026-11-15
 
 Easier use on phones.
