@@ -5,7 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-15
+
+Easier use on phones.
+
+### Added
+- The "My allergens" section can be folded with a Hide / Show button; folded, it shows a one-line summary of the selection. The state is remembered on the device.
+- Footer with the project background: university project and technical demonstrator, developer and programme (MSc DevOps & Cloud Computing, IU International University), data source, API docs and version.
+- Short vibration on phones when a barcode is recognised, and a tip for holding the barcode.
+
 ### Changed
+- Allergens are listed in alphabetical order, on the chips and in the result list.
+- Faster barcode scanning: the browser's own barcode detector is used where available (Chrome on Android), the back camera runs in HD with continuous autofocus where supported, the scan area is a wide box that fits 1-D barcodes, and frames are checked 15 times per second instead of 10.
 - Documentation-only changes run only `check:version` and `security:secrets`; tests, image build and deployments run only when code, manifests, infrastructure, dependencies, `VERSION` or the pipeline change.
 
 ## [1.2.0] - 2026-11-09

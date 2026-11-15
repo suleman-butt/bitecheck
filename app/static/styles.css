@@ -67,6 +67,11 @@ main,
 
 .card h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
 
+.card-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.card-header h2 { margin: 0; }
+.button-small { padding: 0.3rem 0.9rem; font-size: 0.95rem; }
+.allergens-summary { margin: 0.5rem 0 0; color: var(--muted); }
+
 .hint { margin: 0.25rem 0 0.75rem; color: var(--muted); font-size: 0.95rem; }
 
 /* Buttons and chips: at least 44x44 px touch targets (FR-14). */
@@ -114,6 +119,7 @@ main,
 .reader { width: 100%; overflow: hidden; border-radius: var(--radius); background: #000000; }
 .reader video { width: 100% !important; display: block; }
 #scan-cancel { margin-top: 0.5rem; }
+.scan-tip { margin-bottom: 0; }
 
 .barcode-form { margin-top: 1rem; }
 .barcode-form label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
@@ -222,4 +228,13 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
   font-size: 0.9rem;
 }
 
-.site-footer { padding-bottom: 2rem; color: var(--muted); font-size: 0.9rem; text-align: center; }
+.site-footer {
+  padding-top: 0.5rem;
+  padding-bottom: 2rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+.site-footer p { margin: 0.4rem 0; }
+.site-footer .credit { font-weight: 600; color: var(--text); }
+.site-footer .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1rem; }

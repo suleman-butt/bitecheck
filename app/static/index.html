@@ -17,10 +17,17 @@
 
   <main>
     <section class="card" aria-labelledby="allergens-heading">
-      <h2 id="allergens-heading">My allergens</h2>
-      <p class="hint">Your selection is saved only on this device.</p>
-      <div id="allergen-chips" class="chips" role="group" aria-labelledby="allergens-heading">
-        <p class="hint" id="allergens-loading">Loading allergens…</p>
+      <div class="card-header">
+        <h2 id="allergens-heading">My allergens</h2>
+        <button type="button" id="allergens-toggle" class="button button-small"
+                aria-expanded="true" aria-controls="allergens-body">Hide</button>
+      </div>
+      <p id="allergens-summary" class="allergens-summary" hidden></p>
+      <div id="allergens-body">
+        <p class="hint">Your selection is saved only on this device.</p>
+        <div id="allergen-chips" class="chips" role="group" aria-labelledby="allergens-heading">
+          <p class="hint" id="allergens-loading">Loading allergens…</p>
+        </div>
       </div>
     </section>
 
@@ -31,6 +38,7 @@
       <p id="camera-message" class="hint" hidden></p>
       <div id="scanner" class="scanner" hidden>
         <div id="reader" class="reader"></div>
+        <p class="hint scan-tip">Hold the barcode flat inside the frame, about 15–20 cm from the camera.</p>
         <button type="button" id="scan-cancel" class="button">Cancel scan</button>
       </div>
 
@@ -81,7 +89,14 @@
   </main>
 
   <footer class="site-footer">
-    <p><span id="app-version">BiteCheck</span> · <a href="/docs">API docs</a></p>
+    <p class="about">BiteCheck is a university project and a technical demonstrator for educational purposes.
+      It does not replace reading the packaging or medical advice.</p>
+    <p class="credit">Developed by Suleman Butt · MSc DevOps &amp; Cloud Computing, IU International University</p>
+    <p class="links">
+      <span>Data: Open Food Facts</span>
+      <span><a href="/docs">API docs</a></span>
+      <span id="app-version">BiteCheck</span>
+    </p>
   </footer>
 </body>
 </html>
