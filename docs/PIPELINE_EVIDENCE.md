@@ -89,6 +89,16 @@ Newest at the bottom.
 | 2026-11-09 | 3046362453 | MR !24 | `036c01f` | passed | 113 s | — | — | 1.2.0: light blue design, named release pipelines |
 | 2026-11-09 | 3046368810 | main | `ed34647` | passed | 494 s (incl. manual click) | — | **staging**, **production** | **1.2.0.** `image:publish` 121 s, `deploy:staging` 125 s, `smoke:staging` 21 s, `deploy:production` 147 s, `smoke:production` 20 s, **`release:publish`** 21 s (job 17872837611): `Created v1.2.0 on ed34647d` + GitLab Release |
 | 2026-11-09 | 3046401630 | tag `v1.2.0` | `ed34647` | passed | 37 s | — | — | Pipeline named **"Release v1.2.0"**; `release:retag` added `v1.2.0` to `sha256:267f5793…795f`; tag created by the pipeline |
+| 2026-11-15 | 3070160927 | branch | `e979b9e` | skipped (`ci.skip`) | — | — | — | 1.3.0, pushed without pipeline |
+| 2026-11-15 | 3070160954 | MR !27 | `e979b9e` | passed | 120 s | — | — | 1.3.0: foldable sorted allergen list, faster scanning, project footer; `image:verify` 82 s |
+| 2026-11-15 | 3070165092 | main | `7261d94` | blocked (production not started) | 265 s | — | **staging** | 1.3.0. `image:publish` 102 s, `deploy:staging` 118 s, `smoke:staging` 14 s. Not promoted (DR-081) |
+| 2026-11-15 | 3070180971 | branch | `824b7f0` | skipped (`ci.skip`) | — | — | — | 1.3.1 |
+| 2026-11-15 | 3070181005 | MR !28 | `824b7f0` | passed | 96 s | — | — | 1.3.1: intro text, footer without repetitions |
+| 2026-11-15 | 3070184289 | main | `ffde52b` | blocked (production not started) | 287 s | — | **staging** | 1.3.1. `image:publish` 111 s, `deploy:staging` 123 s, `smoke:staging` 18 s. Not promoted (DR-081) |
+| 2026-11-15 | 3070197640 | branch | `6cf0227` | skipped (`ci.skip`) | — | — | — | 1.3.2 |
+| 2026-11-15 | 3070197677 | MR !29 | `6cf0227` | passed | 98 s | — | — | 1.3.2: `Cache-Control: no-cache`, header layout |
+| 2026-11-15 | 3070202839 | main | `30b7b6c` | passed | 447 s (incl. manual click) | — | **staging**, **production** | **1.3.2.** `image:publish` 112 s, `deploy:staging` 120 s, `smoke:staging` 16 s, `deploy:production` 140 s, `smoke:production` 9 s, `release:publish` (job 18042760103): tag `v1.3.2` + GitLab Release |
+| 2026-11-15 | 3070221167 | tag `v1.3.2` | `30b7b6c` | passed | — | — | — | Pipeline named **"Release v1.3.2"**; `release:retag` added `v1.3.2` to the image; tag created by the pipeline |
 
 Throwaway branches were never merged and were deleted from GitLab and locally (2026-10-28 and 2026-11-07).
 
@@ -155,16 +165,16 @@ Throwaway branches were never merged and were deleted from GitLab and locally (2
 
 ## Table 3 — DORA-style metrics
 
-Calculated by hand from Table 1 for 2026-11-08 to 2026-11-09, the period with pipeline deployments (M10–M11).
+Calculated by hand from Table 1 for 2026-11-08 to 2026-11-15, the period with pipeline deployments (M10, M11 and the 1.3.x front-end releases).
 
 | Metric | Definition used | Value |
 |---|---|---|
-| Deployment frequency | production deployments through the pipeline | 3 in 2 days (`78dadd1`, `3ec90c8` = 1.1.0, `ed34647` = 1.2.0); staging: 8 |
-| Lead time for changes | branch push → successful `smoke:production` (median) | about 16 min (78dadd1: 15:43 → 15:59; 1.1.0: 16:20 → 16:54, incl. the infrastructure retry; 1.2.0: 17:51 → 18:06) |
-| Change failure rate | production deployments that needed rollback or hotfix ÷ all production deployments | 0 / 3. In staging 1 of 8 deployments failed (D3, on purpose) and was undone automatically |
+| Deployment frequency | production deployments through the pipeline | 4 (`78dadd1`, `3ec90c8` = 1.1.0, `ed34647` = 1.2.0, `30b7b6c` = 1.3.2) on 3 days; staging: 11 (1.3.0 and 1.3.1 only in staging, DR-081) |
+| Lead time for changes | branch push → successful `smoke:production` (median) | about 16 min (78dadd1: 15:43 → 15:59; 1.1.0: 16:20 → 16:54, incl. the infrastructure retry; 1.2.0: 17:51 → 18:06; 1.3.2: 10:01 → 10:13) |
+| Change failure rate | production deployments that needed rollback or hotfix ÷ all production deployments | 0 / 4. In staging 1 of 11 deployments failed (D3, on purpose) and was undone automatically |
 | Time to restore | failure detected → service healthy again | D3: no restore needed, the old pods kept serving. The failed rollout was undone 4 min after the deployment started (17:20:18 → 17:24:21), mostly the 150 s progress deadline |
 
-These numbers come from a small solo project over two days. They are illustrative, not statistically meaningful.
+These numbers come from a small solo project over a few days. They are illustrative, not statistically meaningful.
 
 ## Table 4 — Screenshot checklist
 
@@ -187,3 +197,5 @@ Stored outside the repository by the project owner; file names only.
 | Load balancers with healthy backends | `load-balancing.png` | Taken (owner, 2026-11-08) |
 | Release v1.2.0 tag pipeline | `release-v1-2-0-pipeline.png` | Taken (owner, 2026-11-09) |
 | Phone result card (AC-K-08.4) | `phone-result-card.png` | Open |
+| Header, folded allergen section and footer (1.3.2) | `ui-1-3-2-desktop.png`, `ui-1-3-2-phone.png` | Open |
+| Release v1.3.2 (GitLab Releases page) | `release-v1-3-2.png` | Open |

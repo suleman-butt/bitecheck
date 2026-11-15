@@ -523,3 +523,28 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 - Decision record "Platform cost" (SPEC-03 §14.3 item 13): estimate versus the real numbers of AC-K-10.2, written with the billing report after 2026-11-15.
 - Documentation review (2026-11-09): five mandatory decision records that had been decided and implemented but not written down were added as DR-072 (managed Kubernetes), DR-073 (continuous delivery vs deployment), DR-074 (deployment mechanism), DR-075 (Secrets handling) and DR-076 (one cluster, two namespaces); README CI/CD section completed with the access model and the variable list.
 
+---
+
+## Front-end usability, releases 1.3.0–1.3.2 (2026-11-15)
+
+### What was done
+- **1.3.0** (MR !27): Hide / Show button for "My allergens" with a summary line, state remembered on the device; allergens sorted alphabetically on the chips and the result card; faster scanning (native `BarcodeDetector`, HD camera, continuous autofocus, wide scan box, 15 fps, vibration on success, scan tip, double-handling guard; DR-079); footer with the university project, developer and programme.
+- **1.3.1** (MR !28): short description under the title; footer without the repeated disclaimer and data source (DR-078).
+- **1.3.2** (MR !29): `Cache-Control: no-cache` for the page and its files (DR-080); tagline "[ Check before you bite ]" next to the title, one-line description.
+- Decision records DR-078 to DR-081, CHANGELOG sections 1.3.0 to 1.3.2.
+
+### Verification
+- Locally (`APP_ENV=local`, port 8077) at desktop width and at 375 × 812 (phone): chips start with Celery, Cereals containing gluten, Crustaceans; Hide → summary "Selected: Peanuts", state kept after reload; Show restores the chips; no horizontal overflow; no console errors. Camera scanning could not be tested in the local browser.
+- Tests: 209 → 214 (three new cache-header tests, see DR-080); ruff lint and format clean.
+- MR pipelines 3070160954, 3070181005, 3070197677 passed; `main` pipelines 3070165092 (1.3.0) and 3070184289 (1.3.1) deployed to staging; `main` pipeline 3070202839 (1.3.2) deployed to staging and production, `smoke:production` passed (job 18042760101), `release:publish` (job 18042760103) created `v1.3.2`.
+- `/version` on both URLs: `1.3.2`, commit `30b7b6c4`; `curl -I https://bitecheck.sulemanb.com/` shows `cache-control: no-cache`.
+- Owner check on 2026-11-15: layout, folding and scanning work on desktop and phone; scanning noticeably faster on the phone.
+
+### Problems and workarounds
+- **Hide button "not responding" on desktop:** the browser ran a cached `app.js` from before 1.3.0 (the chips were also unsorted). Fixed for the future with DR-080; one hard reload was needed once.
+- **Tagline with `white-space: nowrap`** made the header wider than a phone screen in the first draft; replaced by a wrapping flex layout before the commit.
+- **Releases 1.3.0 and 1.3.1** were never promoted to production, so they have no tag and no GitLab Release (DR-081).
+- Compute minutes: branch pushes used `ci.skip`; only MR and `main` pipelines ran.
+
+### Open points
+- Owner: new screenshot of the blue result card for `docs/screenshot-result.png` and the phone screenshot (AC-K-08.4).
