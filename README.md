@@ -6,28 +6,25 @@
 
 BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. The allergen list is sorted alphabetically and can be folded after the selection, so the scanner fits on a phone screen without scrolling. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
 
-![BiteCheck result card](docs/screenshot-result.png)
+**Live:** <https://bitecheck.sulemanb.com> · staging: <https://bitecheck-stage.sulemanb.com>
 
-> Sample application for the IU M.Sc. project *Container Orchestration* (DLMDCCPCO01), Task 2: Continuous Deployment with Containers. Specification: SPEC-01 v2.1.
+## About this project
+
+BiteCheck is a university project, developed by Suleman Butt in the M.Sc. DevOps & Cloud Computing at IU International University. It is a technical demonstrator for educational purposes: a small but complete web application that shows how a containerised service is built, tested, secured and continuously deployed to Kubernetes on Google Cloud, with the whole platform described as code.
+
+| Area | What the project shows |
+|---|---|
+| Application | Python / FastAPI service with a plain HTML + JavaScript page, live data from Open Food Facts, caching and graceful degradation |
+| Container | Small, non-root, read-only Docker image, scanned for vulnerabilities |
+| CI/CD | GitLab pipeline with quality and security gates, one image per commit, automatic staging, manual production, automatic releases and rollback |
+| Kubernetes | GKE Autopilot with two namespaces, rolling updates without downtime, probes, HTTPS with managed certificates |
+| Infrastructure as code | Terraform for registry, identity, cluster and IP addresses; keyless access from CI |
 
 ---
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    B["Browser<br/>(HTML + JS, html5-qrcode)<br/>allergens in localStorage"]
-    subgraph Pod["BiteCheck container (FastAPI + Uvicorn)"]
-        API["REST API /api/v1"]
-        C[("In-memory cache<br/>24 h found / 1 h not found<br/>+ stale-if-error")]
-        RL["Rate limiter<br/>6 req/min per pod"]
-    end
-    OFF["Open Food Facts API<br/>world.openfoodfacts.org"]
-    B -- "GET /api/v1/products/{barcode}?allergens=…" --> API
-    API --> C
-    C -- "cache miss" --> RL
-    RL -- "HTTPS, 3 s timeout, no retries" --> OFF
-```
+![Architecture: browser, BiteCheck container and Open Food Facts](docs/diagrams/architecture.png)
 
 - **Stateless:** no database. Each pod has its own in-memory cache, so any number of replicas can run.
 - **Graceful degradation:** if Open Food Facts is slow, down or rate-limiting, BiteCheck serves the last known product data (marked `stale`) or answers `503` with `Retry-After: 30`. Readiness never depends on Open Food Facts.
@@ -88,9 +85,9 @@ ruff format --check .
 pytest --junitxml=reports/junit.xml --cov=app --cov-report=term --cov-report=xml:reports/coverage.xml --cov-fail-under=85
 ```
 
-The tests never call the real Open Food Facts API: all HTTP calls are mocked with `respx`, and a test-wide guard fails any call that is not mocked. Time-dependent logic (cache, rate limiter) uses an injected fake clock. Every acceptance criterion `AC-xx.y` of the spec has a test with its ID in the name (e.g. `test_ac_05_8_stale_entry_served_when_upstream_fails`).
+The tests never call the real Open Food Facts API: all HTTP calls are mocked with `respx`, and a test-wide guard fails any call that is not mocked. Time-dependent logic (cache, rate limiter) uses an injected fake clock.
 
-Current state: 197 tests, 99.5 % line coverage; `barcode.py`, `allergens.py`, `assessment.py`, `normalise.py` and `off_client.py` at 100 %.
+Current state: 214 tests, 99 % line coverage; `barcode.py`, `allergens.py`, `assessment.py`, `normalise.py` and `off_client.py` at 100 %.
 
 ## Build and run with Docker
 
@@ -174,13 +171,7 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 
 Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) checks it, builds the image once, deploys it to staging automatically and to production after a click.
 
-```mermaid
-flowchart LR
-    G["lint-test-security<br/>check:version · lint:* · test:pytest · security:*<br/>(all in parallel)"]
-    G --> B["build<br/>image:verify (MR) / image:publish (main)"]
-    B --> DS["staging<br/>deploy:staging → smoke:staging"]
-    DS -- "manual" --> DP["production<br/>deploy:production → smoke:production"]
-```
+![CI/CD pipeline from merge request to release](docs/diagrams/cicd-pipeline.png)
 
 | Stage | Job | When | Runs |
 |---|---|---|---|
@@ -215,7 +206,7 @@ All jobs of `lint-test-security` run in parallel. **Documentation-only changes**
 
 **Google Cloud access:** jobs authenticate without keys. Each job that needs Google Cloud receives a short-lived GitLab ID token, which Workload Identity Federation exchanges for a token of one of two service accounts: `bitecheck-ci-publisher` (push images) or `bitecheck-ci-deployer` (deploy to GKE). Google accepts only tokens from protected refs of this project, so merge-request pipelines have no cloud access. No service-account key exists. Details: [infra/terraform/README.md](infra/terraform/README.md).
 
-**CI/CD variables** (*Settings → CI/CD → Variables*, all **Protected**, none secret): `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_SA_PUBLISHER`, `GCP_SA_DEPLOYER` (from `terraform output` in `foundation`), `GKE_CLUSTER_NAME`, `GKE_LOCATION` (from `platform`), `STAGING_URL`, `PRODUCTION_URL`. The image path is derived from them; the only runtime secret is a Kubernetes Secret (DR-075).
+**CI/CD variables** (*Settings → CI/CD → Variables*, all **Protected**, none secret): `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_SA_PUBLISHER`, `GCP_SA_DEPLOYER` (from `terraform output` in `foundation`), `GKE_CLUSTER_NAME`, `GKE_LOCATION` (from `platform`), `STAGING_URL`, `PRODUCTION_URL`. The image path is derived from them; the only runtime secret is a Kubernetes Secret created by the owner.
 
 A failed smoke test does not roll back automatically (it can be a load balancer or DNS problem); the manual rollback is then available.
 
@@ -227,7 +218,7 @@ A failed smoke test does not roll back automatically (it can be a load balancer 
 | Feature + release 1.1.0 (MR !20) | Vegan / vegetarian badge: merge → staging automatically → production by click; 651 requests during the staging rollout, all answered with 200 |
 | Failed release (MR !22) | Passed CI, but the staging pods could not start; the pipeline undid the rollout automatically, the old pods kept serving, production was skipped |
 | Release 1.2.0 (MR !24) | Light blue design; after production the pipeline created tag `v1.2.0`, the GitLab Release and the version tag of the image by itself |
-| Front-end releases 1.3.0–1.3.2 (MR !27–!29) | Foldable sorted allergen list, faster scanning, intro and project footer, browser-cache fix. Each merge went to staging automatically; only 1.3.2 was promoted to production and released (DR-081) |
+| Front-end releases 1.3.0–1.3.2 (MR !27–!29) | Foldable sorted allergen list, faster scanning, intro and project footer, browser-cache fix. Each merge went to staging automatically; only 1.3.2 was promoted to production and released |
 
 **Container smoke test** (`ci/container_smoke_test.sh`): runs the image with a read-only root filesystem and checks `/health/live`, `/health/ready`, `/version` (version and commit match the build), `/api/v1/allergens` (14 items), the page and its `Content-Security-Policy` header, and that the process runs as UID 10001. It never calls Open Food Facts. It also works locally:
 
@@ -249,27 +240,13 @@ GitLab project settings:
 | Merge method | Merge commit with semi-linear history; squash encouraged; delete source branch by default |
 | GitLab container registry | Disabled |
 
-Pipeline runs and acceptance evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md).
+Pipeline runs and evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md).
 
 ## Kubernetes deployment
 
 BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Every merge to `main` is deployed to staging by the pipeline; production follows after a click (see CI/CD). The first images were deployed by hand before the deployment jobs existed.
 
-```mermaid
-flowchart LR
-    U["Browser / phone"] -- "DNS lookup" --> CF["Cloudflare DNS<br/>(DNS only)"]
-    U -- "HTTPS" --> LB["Google external Application Load Balancer<br/>(static IP, managed certificate, HTTP→HTTPS)"]
-    subgraph GKE["GKE Autopilot cluster bitecheck (europe-west3)"]
-        subgraph NS["namespace bitecheck-stage / bitecheck-prod"]
-            ING["Ingress"] --> SVC["Service<br/>(NEG, container-native)"]
-            SVC --> P1["Pod"]
-            SVC --> P2["Pod"]
-        end
-    end
-    LB --> ING
-    P1 --> OFF["Open Food Facts API"]
-    P2 --> OFF
-```
+![Kubernetes deployment on GKE Autopilot](docs/diagrams/kubernetes.png)
 
 Setup order: Terraform `foundation` and `platform` ([infra/terraform/README.md](infra/terraform/README.md)) → namespaces and staging Secret ([infra/cluster/README.md](infra/cluster/README.md)) → Cloudflare A records (DNS only) → deployment.
 
@@ -329,26 +306,7 @@ Every layer of BiteCheck is declarative and in Git:
 | Delivery process | GitLab CI | `.gitlab-ci.yml`, `ci/` |
 | Application | Python / FastAPI / Docker | `app/`, `Dockerfile` |
 
-```mermaid
-flowchart LR
-    GL["GitLab CI<br/>(protected refs of project 88222865)"]
-    subgraph TF["Google Cloud project bitecheck-iu, europe-west3 — provisioned by Terraform"]
-        WIF["Workload Identity Federation<br/>gitlab-pool / gitlab-com"]
-        PUB["SA bitecheck-ci-publisher"]
-        DEP["SA bitecheck-ci-deployer"]
-        AR[("Artifact Registry<br/>bitecheck (immutable tags)")]
-        GKE["GKE Autopilot cluster bitecheck<br/>(nodes: SA bitecheck-gke-nodes)"]
-        IPS["Static IPs<br/>bitecheck-stage-ip / bitecheck-prod-ip"]
-    end
-    STATE[("State bucket<br/>bitecheck-iu-tfstate<br/>(bootstrap script)")]
-    GL -- "OIDC ID token" --> WIF
-    WIF --> PUB
-    WIF --> DEP
-    PUB -- "push" --> AR
-    DEP -- "deploy" --> GKE
-    GKE -- "pull" --> AR
-    IPS -. "Ingress" .- GKE
-```
+![Google Cloud infrastructure created with Terraform](docs/diagrams/infrastructure.png)
 
 | Root module | Creates | Lifecycle |
 |---|---|---|
@@ -385,16 +343,18 @@ The same `init` / `plan` / `apply` in `infra/terraform/platform` creates the clu
 
 | Check | Result |
 |---|---|
-| AC-14.3 — scan on a phone over HTTPS shows the result card | **Passed** (2026-11-08, `https://bitecheck.sulemanb.com` on the owner's phone: real barcode scanned, correct result card). |
-| AC-14.4 — over plain HTTP the scan button is disabled with the HTTPS message; manual entry works | **Passed** (2026-10-28, page opened via the LAN IP). |
-| AC-C.5 — desktop browser on `http://localhost:8080`, scan a real barcode with the webcam | **Passed** (2026-10-28, checked by the project owner: barcode read reliably, result shown very quickly). |
+| Scan a real barcode on a phone over HTTPS | **Passed** (`https://bitecheck.sulemanb.com`; faster scanning since 1.3.0) |
+| Over plain HTTP the scan button is disabled with a hint; typing the barcode works | **Passed** (page opened via the LAN IP) |
+| Scan a real barcode with a desktop webcam on `http://localhost:8080` | **Passed** |
+| Fold the allergen section on desktop and phone; state kept after reload | **Passed** (1.3.2) |
 
 ## Project documentation
 
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decision records
-- [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) — what was done per milestone, verification, problems
-- [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md) — pipeline runs, acceptance evidence, delivery metrics
+- [docs/IMPLEMENTATION_LOG.md](docs/IMPLEMENTATION_LOG.md) — what was done per project phase, verification, problems
+- [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.md) — pipeline runs, evidence, delivery metrics
+- [docs/diagrams/](docs/diagrams/) — the diagrams of this README as Excalidraw sources (`.excalidraw`, open and edit at <https://excalidraw.com>) with PNG and SVG exports
 
 ## Licence
 
