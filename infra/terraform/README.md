@@ -124,10 +124,28 @@ Costs while it runs: the Autopilot management fee is covered by GKE's free-tier 
 
 After the assessment:
 
-1. `terraform destroy` in `platform` (the billable part: cluster, node service account, both static IPs; `deletion_protection` is `false` on purpose, DR-060).
-2. Remove the two DNS records at Cloudflare.
-3. Optionally `terraform destroy` in `foundation` (almost free; the registry holds the images).
-4. To remove everything, including the state bucket: Google Cloud console → *IAM & Admin → Settings → Shut down* for the project.
+1. Remove the two DNS records at Cloudflare, so they never point to an IP address that belongs to someone else.
+2. Delete both Ingresses **before** the cluster. GKE created the load balancers, not Terraform: without this step they are left behind, keep costing money and block the deletion of the static IPs.
+
+   ```bash
+   kubectl delete ingress bitecheck -n bitecheck-stage
+   ```
+
+   ```bash
+   kubectl delete ingress bitecheck -n bitecheck-prod
+   ```
+
+   Continue when this list is empty:
+
+   ```bash
+   gcloud compute forwarding-rules list --project <project_id>
+   ```
+
+3. `terraform destroy` in `platform` (the billable part: cluster, node service account, both static IPs; `deletion_protection` is `false` on purpose, DR-060).
+4. `terraform destroy` in `foundation` (registry with all images, CI identity, budget). The budget belongs to the billing account, so shutting down the project alone would not remove it.
+5. Shut down the project, which also removes the state bucket: Google Cloud console → *IAM & Admin → Settings → Shut down*. It can be restored for 30 days; the project ID can never be used again.
+
+To create everything again, follow *Bring it back online* in the [main README](../../README.md#bring-it-back-online).
 
 ## Security rules
 

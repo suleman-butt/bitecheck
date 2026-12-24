@@ -6,7 +6,7 @@
 
 BiteCheck helps shoppers with food allergies check a product before buying it. You select your allergens once, then scan a product barcode with your phone camera (or type it in), and BiteCheck shows the product with a clear verdict — **Contains**, **May contain**, **None of your allergens listed** or **Not enough data** — based on the 14 allergens of Regulation (EU) No 1169/2011, Annex II. A badge also shows whether the product is vegan or vegetarian according to Open Food Facts' ingredient analysis. The allergen list is sorted alphabetically and can be folded after the selection, so the scanner fits on a phone screen without scrolling. Product data comes live from [Open Food Facts](https://world.openfoodfacts.org); nothing about you is stored on the server.
 
-**Live:** <https://bitecheck.sulemanb.com> · staging: <https://bitecheck-stage.sulemanb.com>
+> **Status: offline since December 2026.** The university project is finished and passed, so its Google Cloud resources were removed to avoid costs. `bitecheck.sulemanb.com` and `bitecheck-stage.sulemanb.com` no longer respond. The complete platform is described as code and can be created again with Terraform: see [Bring it back online](#bring-it-back-online). Without Google Cloud, the app still [runs locally](#run-locally-wsl2) or [with Docker](#build-and-run-with-docker).
 
 ## About this project
 
@@ -169,6 +169,8 @@ BiteCheck gives information, not medical advice. Product data comes from Open Fo
 
 ## CI/CD
 
+> While the project is offline, the merge-request checks still work, but the jobs that need Google Cloud (`image:publish` and everything after it) fail on `main`. The sections below describe the running system.
+
 Every change goes through a GitLab merge request. The pipeline (`.gitlab-ci.yml`) checks it, builds the image once, deploys it to staging automatically and to production after a click.
 
 ![CI/CD pipeline from merge request to release](docs/diagrams/cicd-pipeline.png)
@@ -244,7 +246,7 @@ Pipeline runs and evidence: [docs/PIPELINE_EVIDENCE.md](docs/PIPELINE_EVIDENCE.m
 
 ## Kubernetes deployment
 
-BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Every merge to `main` is deployed to staging by the pipeline; production follows after a click (see CI/CD). The first images were deployed by hand before the deployment jobs existed.
+When it is online, BiteCheck runs on GKE Autopilot in `europe-west3`, in two namespaces, each served over HTTPS with a Google-managed certificate. Every merge to `main` is deployed to staging by the pipeline; production follows after a click (see CI/CD). The first images were deployed by hand before the deployment jobs existed.
 
 ![Kubernetes deployment on GKE Autopilot](docs/diagrams/kubernetes.png)
 
@@ -283,7 +285,7 @@ Useful commands (namespace `bitecheck-stage` or `bitecheck-prod`):
 | Logs | `kubectl -n bitecheck-prod logs deployment/bitecheck` |
 | Certificate status | `kubectl -n bitecheck-prod describe managedcertificate bitecheck` |
 
-**Costs and teardown:** 4 pods at 250m CPU / 256 Mi (staging on Spot), two load balancers and two static IPs; the Autopilot management fee is covered by GKE's free-tier credit. After the assessment: `terraform destroy` in `infra/terraform/platform` and remove the two DNS records.
+**Costs and teardown:** 4 pods at 250m CPU / 256 Mi (staging on Spot), two load balancers and two static IPs; the Autopilot management fee is covered by GKE's free-tier credit. Teardown steps: [infra/terraform/README.md](infra/terraform/README.md#teardown).
 
 Render and validate the manifests locally (needs `kustomize`, `kubeconform` and `yq` on `PATH`):
 
@@ -311,7 +313,7 @@ Every layer of BiteCheck is declarative and in Git:
 | Root module | Creates | Lifecycle |
 |---|---|---|
 | `foundation` | APIs, Artifact Registry repository, Workload Identity Federation for GitLab CI, CI service accounts with least-privilege IAM, 50 EUR budget | Long-lived, almost free |
-| `platform` | GKE Autopilot cluster `bitecheck` (release channel Regular), dedicated node service account (log/metric writer, image reader on `bitecheck` only), two global static IPs | Disposable; destroyed after the demo |
+| `platform` | GKE Autopilot cluster `bitecheck` (release channel Regular), dedicated node service account (log/metric writer, image reader on `bitecheck` only), two global static IPs | Disposable; the billable part |
 
 - **Keyless:** Terraform uses the owner's Application Default Credentials; CI jobs exchange short-lived GitLab OIDC tokens for Google credentials. No service-account keys exist.
 - **Remote state** in the private, versioned bucket `gs://<project>-tfstate`, created once by `infra/terraform/bootstrap_state.sh`.
@@ -335,7 +337,20 @@ terraform plan -out=tfplan
 terraform apply tfplan
 ```
 
-The same `init` / `plan` / `apply` in `infra/terraform/platform` creates the cluster (about 10 minutes). Teardown: `terraform destroy` in `platform` only.
+The same `init` / `plan` / `apply` in `infra/terraform/platform` creates the cluster (about 10 minutes). Teardown: [infra/terraform/README.md](infra/terraform/README.md#teardown).
+
+### Bring it back online
+
+Needs a Google Cloud project with billing enabled, Owner access, Terraform 1.16.7, `gcloud` and `kubectl`. The old project ID cannot be used again, so take a new one; it is a variable, no code changes are needed.
+
+1. **State bucket and `foundation`:** run `bootstrap_state.sh`, then `init` / `plan` / `apply` in `infra/terraform/foundation` (registry, CI identity, budget).
+2. **`platform`:** `init` / `plan` / `apply` in `infra/terraform/platform` (cluster and two static IPs, about 10 minutes).
+3. **GitLab variables:** update the CI/CD variables with the new `terraform output` values of both modules.
+4. **DNS:** create the A records `bitecheck` and `bitecheck-stage` (DNS only) with the new static IPs.
+5. **Cluster setup:** fetch the `kubectl` credentials and run `infra/cluster/bootstrap_namespaces.sh` ([infra/cluster/README.md](infra/cluster/README.md)).
+6. **Deploy:** GitLab → *Build → Pipelines → Run pipeline* on `main`. It builds the image and deploys it to staging; then click `deploy:production`.
+
+Google issues the HTTPS certificates only after DNS points to the new IPs, which can take up to an hour. Until then `smoke:staging` and `smoke:production` fail; retry them once the certificates are `Active`. `release:publish` also fails if `VERSION` was already released; this is harmless, or bump `VERSION` first for a new release. Step-by-step commands: [infra/terraform/README.md](infra/terraform/README.md).
 
 ---
 
