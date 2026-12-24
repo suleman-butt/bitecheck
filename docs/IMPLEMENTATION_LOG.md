@@ -548,3 +548,24 @@ One section per milestone (SPEC-01 §13). Factual record of what was done, how i
 
 ### Open points
 - Owner: new screenshot of the blue result card for `docs/screenshot-result.png` and the phone screenshot (AC-K-08.4).
+
+---
+
+## Teardown after the assessment (2026-12-24)
+
+### What was done
+- Assessment passed; the owner approved the removal of the complete Google Cloud project after reviewing both destroy plans.
+- Both Ingresses deleted first, so that GKE removed the load balancers it had created outside Terraform; the static IPs changed from `IN_USE` to `RESERVED`.
+- `platform`: `Apply complete! Resources: 0 added, 0 changed, 6 destroyed.` (cluster 6 min 4 s).
+- `foundation`: `Apply complete! Resources: 0 added, 0 changed, 19 destroyed.` (registry with all images, CI identity, budget).
+- The two Cloudflare A records removed by the owner; the project shut down, including the state bucket.
+- README: offline status and *Bring it back online*; `infra/terraform/README.md`: corrected teardown order.
+
+### Verification
+- Before the shutdown: no clusters, instances, disks, addresses, forwarding rules or image repositories left; both Terraform states empty.
+- After it: project state `DELETE_REQUESTED`, billing disabled.
+
+### Notes
+- The installed Terraform was 1.16.5, the modules pin 1.16.7: the destroy ran from a temporary copy with the version constraint relaxed. The code in the repository is unchanged.
+- The project can be restored for about 30 days, but not the resources destroyed before the shutdown.
+- A complete rebuild from the code was not tested.
